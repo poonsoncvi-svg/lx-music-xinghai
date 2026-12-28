@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Disc3, Search, ListMusic, Heart, Clock3, Play, Pause, SkipBack, SkipForward, Radio, Waves } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { Disc3, Search, ListMusic, Heart, Clock3, Play, Pause, SkipBack, SkipForward, Radio, Waves, PlugZap } from 'lucide-vue-next'
+import { XingHaiBridge, xinghaiFrameDocument, type XingHaiInit } from './services/xinghaiBridge'
 
-type Track = { id: string; title: string; artist: string; album: string }
+type Track = { id: string; title: string; artist: string; album: string; source?: string; musicInfo?: Record<string, unknown> }
 const keyword = ref('')
 const activeTab = ref<'discover' | 'library' | 'history'>('discover')
 const isPlaying = ref(false)
 const currentTrack = ref<Track | null>(null)
 const tracks = ref<Track[]>([])
-const notice = ref('星海音源尚未连接')
+const notice = ref('尚未连接星海插件')
+const pluginStatus = ref('未连接')
+const pluginSources = ref<string[]>([])
+const connecting = ref(false)
+const frame = ref<HTMLIFrameElement | null>(null)
+let bridge: XingHaiBridge | null = null
 
 const filteredTracks = computed(() => {
   const q = keyword.value.trim().toLowerCase()
@@ -16,20 +22,67 @@ const filteredTracks = computed(() => {
   return tracks.value.filter(t => [t.title, t.artist, t.album].some(v => v.toLowerCase().includes(q)))
 })
 
+function onFrameLoad() {
+  if (!frame.value || bridge) return
+  bridge = new XingHaiBridge(frame.value, (data: XingHaiInit) => {
+    pluginSources.value = Object.keys(data.sources ?? {})
+    pluginStatus.value = '插件已初始化'
+    notice.value = pluginSources.value.length
+      ? `星海插件已注册：${pluginSources.value.join('、')}。当前脚本提供播放解析、歌词和封面能力；搜索接口需另行接入。`
+      : '脚本已加载，但没有注册可用平台。'
+  })
+}
+
+async function connectXingHai() {
+  if (!bridge) {
+    notice.value = '隔离运行环境正在初始化，请稍后再试。'
+    return
+  }
+  connecting.value = true
+  pluginStatus.value = '正在连接'
+  notice.value = '正在安全加载星海 v3.2.23 脚本…'
+  try {
+    await bridge.connect()
+    pluginStatus.value = '脚本已加载，等待初始化'
+    notice.value = '脚本已送入隔离环境，等待星海插件注册事件。'
+  } catch (error) {
+    pluginStatus.value = '连接失败'
+    notice.value = error instanceof Error ? error.message : '星海连接失败'
+  } finally {
+    connecting.value = false
+  }
+}
+
 function search() {
   notice.value = keyword.value.trim()
-    ? '搜索接口尚未接入：下一步将适配星海可用的搜索元数据接口。'
+    ? '星海 v3.2.23 当前脚本不包含搜索处理器。播放器不会改用其他音源；需要先确认星海搜索 API。'
     : '请输入歌曲名或歌手名'
 }
-function play(track: Track) {
+
+async function play(track: Track) {
+  if (!bridge || !track.source || !track.musicInfo) {
+    notice.value = '当前没有可供星海解析的歌曲信息。搜索接口接通后才能生成播放请求。'
+    return
+  }
   currentTrack.value = track
   isPlaying.value = false
-  notice.value = '播放解析尚未接通，当前不会调用其他音源。'
+  try {
+    const result = await bridge.request('musicUrl', track.source, {
+      type: '320k',
+      musicInfo: track.musicInfo,
+    })
+    notice.value = result ? '星海已返回播放信息，下一步接入音频播放器。' : '星海没有返回可用播放地址。'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : '星海解析失败'
+  }
 }
+
+onBeforeUnmount(() => bridge?.dispose())
 </script>
 
 <template>
   <main class="app-shell">
+    <iframe ref="frame" class="plugin-frame" :srcdoc="xinghaiFrameDocument" sandbox="allow-scripts" title="星海插件隔离运行环境" @load="onFrameLoad"></iframe>
     <header class="topbar">
       <div class="brand-mark"><Waves :size="20" /></div>
       <div class="brand-copy">
@@ -66,9 +119,12 @@ function play(track: Track) {
 
     <section class="empty-state">
       <div class="empty-disc"><Radio :size="34" /></div>
-      <h3>等待星海连接</h3>
+      <h3>星海音源连接</h3>
       <p>{{ notice }}</p>
-      <span class="status-line"><i></i> 播放源：星海 v3.2.23 · 未连接</span>
+      <span class="status-line"><i></i> {{ pluginStatus }} · {{ pluginSources.length ? '平台：' + pluginSources.join(' / ') : '星海 v3.2.23' }}</span>
+      <button class="connect-button" :disabled="connecting" @click="connectXingHai">
+        <PlugZap :size="16" />{{ connecting ? '连接中…' : '连接星海音源' }}
+      </button>
     </section>
 
     <section v-if="filteredTracks.length" class="track-list">
