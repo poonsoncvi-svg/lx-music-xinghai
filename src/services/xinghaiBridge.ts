@@ -55,10 +55,25 @@ export class XingHaiBridge {
     const id = this.nextId++
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject })
-      this.frame.contentWindow!.postMessage({
-        channel: 'xinghai-host', type: 'plugin-request', id,
-        payload: { action, source, info },
-      }, '*')
+      // Vue reactive objects are Proxies and cannot be sent through postMessage.
+      // Convert the song metadata to plain structured-cloneable JSON first.
+      let safeInfo: unknown
+      try {
+        safeInfo = JSON.parse(JSON.stringify(info))
+      } catch {
+        this.pending.delete(id)
+        reject(new Error('歌曲信息无法序列化，无法发送给星海插件'))
+        return
+      }
+      try {
+        this.frame.contentWindow!.postMessage({
+          channel: 'xinghai-host', type: 'plugin-request', id,
+          payload: { action, source, info: safeInfo },
+        }, '*')
+      } catch (error) {
+        this.pending.delete(id)
+        reject(error instanceof Error ? error : new Error('发送星海请求失败'))
+      }
       window.setTimeout(() => {
         const pending = this.pending.get(id)
         if (pending) {
