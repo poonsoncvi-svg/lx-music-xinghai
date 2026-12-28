@@ -62,6 +62,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
         'x-ratelimit-limit': upstream.headers.get('x-ratelimit-limit') ?? '',
         'x-ratelimit-remaining': upstream.headers.get('x-ratelimit-remaining') ?? '',
         'x-ratelimit-reset': upstream.headers.get('x-ratelimit-reset') ?? '',
+        // Preserve safe edge metadata so a 521 can be attributed to the
+        // upstream CDN/origin rather than the Pages bridge itself.
+        'server': upstream.headers.get('server') ?? '',
+        'cf-ray': upstream.headers.get('cf-ray') ?? '',
+        'cf-cache-status': upstream.headers.get('cf-cache-status') ?? '',
+        'cf-error-type': upstream.headers.get('cf-error-type') ?? '',
+        'cf-error-origin': upstream.headers.get('cf-error-origin') ?? '',
+        'via': upstream.headers.get('via') ?? '',
+        'date': upstream.headers.get('date') ?? '',
       },
     }, {
       // Keep the bridge transport successful; pass the real upstream status
