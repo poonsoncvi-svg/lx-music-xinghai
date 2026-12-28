@@ -17,7 +17,7 @@ const tracks = ref<Track[]>([])
 const jayFavorites = ref<Track[]>([])
 const favoritesLoading = ref(false)
 const visibleTracks = computed(() => activeTab.value === 'library' ? jayFavorites.value : filteredTracks.value)
-const notice = ref('尚未连接星海插件')
+const notice = ref('尚未连接潘公子插件')
 const pluginStatus = ref('未连接')
 const pluginSources = ref<string[]>([])
 const pluginLogs = ref<string[]>([])
@@ -60,7 +60,7 @@ function onFrameLoad() {
     pluginSources.value = Object.keys(data.sources ?? {})
     pluginStatus.value = '插件已初始化'
     notice.value = pluginSources.value.length
-      ? `星海插件已注册：${pluginSources.value.join('、')}。播放解析仅由星海负责。`
+      ? `潘公子插件已注册：${pluginSources.value.join('、')}。播放解析仅由潘公子负责。`
       : '脚本已加载，但没有注册可用平台。'
   }, (message) => {
     pluginLogs.value = [...pluginLogs.value.slice(-7), message]
@@ -75,12 +75,12 @@ async function connectXingHai() {
   }
   connecting.value = true
   pluginStatus.value = '正在连接'
-  notice.value = '正在安全加载星海 v3.2.23 脚本…'
+  notice.value = '正在安全加载潘公子 v3.2.23 脚本…'
   try {
     await bridge.connect()
   } catch (error) {
     pluginStatus.value = '连接失败'
-    notice.value = error instanceof Error ? error.message : '星海连接失败'
+    notice.value = error instanceof Error ? error.message : '潘公子连接失败'
   } finally {
     connecting.value = false
   }
@@ -103,7 +103,7 @@ async function loadSearchPage(page: number) {
     totalTracks.value = Number(result.total ?? tracks.value.length)
     currentPage.value = Number(result.page ?? safePage)
     notice.value = tracks.value.length
-      ? `找到约 ${totalTracks.value} 首歌曲 · ${sourceOptions.find(item => item.value === selectedSource.value)?.label} · 第 ${currentPage.value}/${totalPages.value} 页。播放地址由星海解析。`
+      ? `找到约 ${totalTracks.value} 首歌曲 · ${sourceOptions.find(item => item.value === selectedSource.value)?.label} · 第 ${currentPage.value}/${totalPages.value} 页。播放地址由潘公子解析。`
       : '这一页没有找到歌曲，请尝试其他关键词。'
   } catch (error) {
     notice.value = error instanceof Error ? error.message : '歌曲搜索失败，请稍后重试。'
@@ -140,24 +140,24 @@ function findPlayableUrl(value: unknown, depth = 0): string {
 }
 
 async function play(track: Track) {
-  if (!bridge || !track.source || !track.musicInfo) { notice.value = '当前没有可供星海解析的歌曲信息。请先连接星海音源。'; return }
+  if (!bridge || !track.source || !track.musicInfo) { notice.value = '当前没有可供潘公子解析的歌曲信息。请先连接潘公子音源。'; return }
   currentTrack.value = track
   isPlaying.value = false
-  notice.value = '正在通过星海解析《' + track.title + '》…'
+  notice.value = '正在通过潘公子解析《' + track.title + '》…'
   try {
     const result = await bridge.request('musicUrl', track.source, { type: '320k', musicInfo: track.musicInfo })
     const url = findPlayableUrl(result)
-    if (!url) { notice.value = '星海已响应，但返回内容中没有识别到可播放地址。'; return }
+    if (!url) { notice.value = '潘公子已响应，但返回内容中没有识别到可播放地址。'; return }
     audioUrl.value = url
     if (!audioElement.value) throw new Error('音频播放器尚未就绪')
     audioElement.value.src = url
     audioElement.value.load()
     await audioElement.value.play()
     isPlaying.value = true
-    notice.value = '正在播放《' + track.title + '》· 星海音源'
+    notice.value = '正在播放《' + track.title + '》· 潘公子音源'
   } catch (error) {
     isPlaying.value = false
-    notice.value = error instanceof Error ? '播放失败：' + error.message : '星海解析或播放失败，请稍后重试。'
+    notice.value = error instanceof Error ? '播放失败：' + error.message : '潘公子解析或播放失败，请稍后重试。'
   }
 }
 
@@ -175,7 +175,7 @@ async function togglePlayback() {
 
 function handleAudioError() {
   isPlaying.value = false
-  notice.value = '音频加载失败：可能是星海地址失效、跨域限制或浏览器不支持该格式。'
+  notice.value = '音频加载失败：可能是潘公子地址失效、跨域限制或浏览器不支持该格式。'
 }
 onBeforeUnmount(() => bridge?.dispose())
 </script>
@@ -183,20 +183,20 @@ onBeforeUnmount(() => bridge?.dispose())
 <template>
   <main class="app-shell">
     <audio ref="audioElement" @ended="isPlaying = false" @pause="isPlaying = false" @playing="isPlaying = true" @error="handleAudioError" />
-    <iframe ref="frame" class="plugin-frame" :srcdoc="xinghaiFrameDocument" sandbox="allow-scripts" title="星海插件隔离运行环境" @load="onFrameLoad"></iframe>
+    <iframe ref="frame" class="plugin-frame" :srcdoc="xinghaiFrameDocument" sandbox="allow-scripts" title="潘公子插件隔离运行环境" @load="onFrameLoad"></iframe>
     <header class="topbar">
       <div class="brand-mark"><Waves :size="20" /></div>
       <div class="brand-copy">
-        <strong>潘公子 <span>· 星海</span></strong>
+        <strong>潘公子 <span>· 潘公子</span></strong>
         <small>ONE SOURCE. PURE MUSIC.</small>
       </div>
-      <div class="source-pill"><i></i> 星海专属</div>
+      <div class="source-pill"><i></i> 潘公子专属</div>
     </header>
 
     <section class="hero">
       <p class="eyebrow">YOUR MUSIC SPACE</p>
       <h1>潘公子的<br /><em>专属音乐空间。</em></h1>
-      <p class="hero-sub">为喜欢的旋律留一个位置 · 星海专属音源</p>
+      <p class="hero-sub">为喜欢的旋律留一个位置 · 潘公子专属音源</p>
       <div class="source-select-wrap">
         <label for="music-source">搜索音源</label>
         <select id="music-source" v-model="selectedSource" :disabled="searching">
@@ -231,15 +231,15 @@ onBeforeUnmount(() => bridge?.dispose())
     </section>
     <section v-else class="empty-state">
       <div class="empty-disc"><Radio :size="34" /></div>
-      <h3>星海音源连接</h3>
+      <h3>潘公子音源连接</h3>
       <p>{{ notice }}</p>
       <details v-if="pluginLogs.length" class="plugin-diagnostics">
         <summary>初始化诊断日志（{{ pluginLogs.length }}）</summary>
         <ul><li v-for="(line, index) in pluginLogs" :key="index">{{ line }}</li></ul>
       </details>
-      <span class="status-line"><i></i> {{ pluginStatus }} · {{ pluginSources.length ? '平台：' + pluginSources.join(' / ') : '星海 v3.2.23' }}</span>
+      <span class="status-line"><i></i> {{ pluginStatus }} · {{ pluginSources.length ? '平台：' + pluginSources.join(' / ') : '潘公子 v3.2.23' }}</span>
       <button class="connect-button" :disabled="connecting" @click="connectXingHai">
-        <PlugZap :size="16" />{{ connecting ? '连接中…' : '连接星海音源' }}
+        <PlugZap :size="16" />{{ connecting ? '连接中…' : '连接潘公子音源' }}
       </button>
     </section>
 
@@ -254,7 +254,7 @@ onBeforeUnmount(() => bridge?.dispose())
     <footer class="player-bar">
       <div class="now-playing">
         <div class="mini-art"><Disc3 :size="20" /></div>
-        <div><b>{{ currentTrack?.title ?? '尚未播放' }}</b><small>{{ currentTrack?.artist ?? '连接星海后开始播放' }}</small></div>
+        <div><b>{{ currentTrack?.title ?? '尚未播放' }}</b><small>{{ currentTrack?.artist ?? '连接潘公子后开始播放' }}</small></div>
       </div>
       <div class="player-controls">
         <button aria-label="上一首" disabled><SkipBack :size="19" /></button>
