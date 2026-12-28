@@ -1,0 +1,4 @@
+name = "lx-music-xinghai"
+compatibility_date = "2026-12-28"
+compatibility_flags = ["allow_custom_ports"]
+pages_build_output_dir = "./dist"
