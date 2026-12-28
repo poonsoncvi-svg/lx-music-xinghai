@@ -62,14 +62,14 @@ async function search() {
   }
   searching.value = true
   tracks.value = []
-  notice.value = `正在通过 QQ 音乐目录搜索“${query}”…播放解析仍只使用星海。`
+  notice.value = `正在通过网易云音乐目录搜索“${query}”…播放解析仍只使用星海。`
   try {
     const response = await fetch(`/api/search?q=${encodeURIComponent(query)}&page=1`)
     const result = await response.json() as { tracks?: Track[]; total?: number; error?: string }
     if (!response.ok) throw new Error(result.error || `搜索请求失败（HTTP ${response.status}）`)
     tracks.value = result.tracks ?? []
     notice.value = tracks.value.length
-      ? `找到 ${result.total || tracks.value.length} 首歌曲。搜索来自 QQ 音乐目录，播放地址由星海解析。`
+      ? `找到 ${result.total || tracks.value.length} 首歌曲。搜索来自网易云音乐目录，播放地址由星海解析。`
       : '没有找到歌曲，请换一个关键词再试。'
   } catch (error) {
     notice.value = error instanceof Error ? error.message : '歌曲搜索失败，请稍后重试。'
