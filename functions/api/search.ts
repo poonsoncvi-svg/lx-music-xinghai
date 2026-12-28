@@ -18,7 +18,9 @@ function artistsText(song: NeteaseSong): string {
 function albumText(song: NeteaseSong): string {
   if (typeof song.al?.name === "string") return song.al.name;
   if (typeof song.album === "string") return song.album;
-  if (typeof song.album?.name === "string") return song.album.name;
+  if (song.album && typeof song.album === "object" && typeof song.album.name === "string") {
+    return song.album.name;
+  }
   return "";
 }
 
