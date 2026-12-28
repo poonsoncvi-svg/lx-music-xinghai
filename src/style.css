@@ -30,3 +30,7 @@ h1{font-size:clamp(42px,12vw,58px);line-height:1.13;letter-spacing:-2.7px;margin
 .safe-area{height:1px}
 @media(min-width:600px){.app-shell{padding-top:34px}.hero{padding-top:78px}}
 @media(prefers-reduced-motion:no-preference){button{transition:background .18s,border-color .18s,transform .18s}button:active{transform:scale(.97)}}
+
+.plugin-frame{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;border:0;left:-10px;top:-10px}
+.connect-button{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:18px;padding:11px 17px;border:1px solid #3b695d;border-radius:13px;background:#19352d;color:#a6ead7;font-size:12px;font-weight:700}
+.connect-button:disabled{opacity:.55}
