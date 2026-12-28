@@ -34,10 +34,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request }) => {
     if (keyword.length > 80) return Response.json({ error: '搜索关键词过长' }, { status: 400 })
 
     const data = {
-      'music.search.SearchCgiService': {
+      req_0: {
         module: 'music.search.SearchCgiService',
         method: 'DoSearchForQQMusicDesktop',
         param: {
+          grp: 1,
           search_type: 0,
           query: keyword,
           page_num: page,
