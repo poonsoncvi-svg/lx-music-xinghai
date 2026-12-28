@@ -187,7 +187,30 @@ export const xinghaiFrameDocument = `<!doctype html>
         if (!handlers.length) throw new Error('插件没有注册 request 事件')
         let result
         for (const handler of handlers) result = await handler(msg.payload)
-        parent.postMessage({channel:'xinghai',type:'request-result',id:msg.id,result}, '*')
+        const seen = new WeakSet()
+        const toWireValue = (value, depth = 0) => {
+          if (value == null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value
+          if (typeof value === 'bigint') return value.toString()
+          if (typeof value === 'function' || typeof value === 'symbol') return undefined
+          if (depth > 8) return undefined
+          if (value instanceof URL) return value.href
+          if (value instanceof Error) return { name: value.name, message: value.message }
+          if (typeof value === 'object') {
+            if (seen.has(value)) return undefined
+            seen.add(value)
+            if (Array.isArray(value)) return value.map(item => toWireValue(item, depth + 1))
+            const output = {}
+            let entries = []
+            try { entries = Object.entries(value) } catch (_) { return String(value) }
+            for (const [key, item] of entries) {
+              try { const safe = toWireValue(item, depth + 1); if (safe !== undefined) output[key] = safe } catch (_) {}
+            }
+            return output
+          }
+          return undefined
+        }
+        const safeResult = toWireValue(result)
+        parent.postMessage({channel:'xinghai',type:'request-result',id:msg.id,result:safeResult}, '*')
       } catch (error) {
         parent.postMessage({channel:'xinghai',type:'request-result',id:msg.id,error:String(error)}, '*')
       }
