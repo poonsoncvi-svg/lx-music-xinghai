@@ -139,13 +139,22 @@ export class XingHaiBridge {
             const retryAfter = result.headers?.['retry-after'] ?? ''
             const rateLimit = result.headers?.['x-ratelimit-remaining'] ?? ''
             const contentType = result.headers?.['content-type'] ?? ''
+            const edgeMeta = [
+              result.headers?.['server'] ? `server=${result.headers['server']}` : '',
+              result.headers?.['cf-ray'] ? `cf-ray=${result.headers['cf-ray']}` : '',
+              result.headers?.['cf-cache-status'] ? `cf-cache=${result.headers['cf-cache-status']}` : '',
+              result.headers?.['cf-error-type'] ? `cf-error-type=${result.headers['cf-error-type']}` : '',
+              result.headers?.['cf-error-origin'] ? `cf-error-origin=${result.headers['cf-error-origin']}` : '',
+              result.headers?.['via'] ? `via=${result.headers['via']}` : '',
+              result.headers?.['date'] ? `date=${result.headers['date']}` : '',
+            ].filter(Boolean).join('; ')
             const audioUrl = body && typeof body === 'object' ? (body as Record<string, unknown>).url : undefined
             const urlState = typeof audioUrl === 'string' ? (audioUrl.trim() ? `有值(${audioUrl.length}字符)` : '空字符串') : audioUrl == null ? '缺失或为空' : `非字符串(${typeof audioUrl})`
             const rawText = typeof body === 'string' ? body.trim() : ''
             const safeText = rawText && !/<\/?(html|!doctype|head|body)/i.test(rawText)
               ? rawText.replace(/[\r\n\t]+/g, ' ').slice(0, 100)
               : ''
-            const summary = `GD响应诊断：HTTP ${result.statusCode ?? response.status}；音频url=${urlState}；Retry-After=${String(retryAfter).slice(0, 40) || '未提供'}；剩余额度=${String(rateLimit).slice(0, 20) || '未提供'}；响应类型=${String(contentType).slice(0, 60) || '未提供'}；字段=${fields.join(',') || typeof body}；code=${String(code).slice(0, 40)}；说明=${String(detail).slice(0, 120) || safeText || '无'}`
+            const summary = `GD响应诊断：HTTP ${result.statusCode ?? response.status}；音频url=${urlState}；Retry-After=${String(retryAfter).slice(0, 40) || '未提供'}；剩余额度=${String(rateLimit).slice(0, 20) || '未提供'}；响应类型=${String(contentType).slice(0, 60) || '未提供'}；字段=${fields.join(',') || typeof body}；code=${String(code).slice(0, 40)}；上游边缘信息=${edgeMeta || '未提供'}；说明=${String(detail).slice(0, 120) || safeText || '无'}`
             this.diagnosticLogs.push(summary)
             if (this.diagnosticLogs.length > 12) this.diagnosticLogs.shift()
             console.info('[XingHai]', summary)
