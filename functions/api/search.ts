@@ -7,11 +7,16 @@ type NeteaseSong = {
   artists?: Array<{ name?: string }>;
   al?: { name?: string };
   album?: { name?: string } | string;
+  alia?: string[];
 };
 
-function artistsText(song: NeteaseSong): string {
+function artistNames(song: NeteaseSong): string[] {
   const artists = song.ar ?? song.artists ?? [];
-  const names = artists.map((artist) => artist?.name).filter((name): name is string => Boolean(name));
+  return artists.map((artist) => artist?.name?.trim()).filter((name): name is string => Boolean(name));
+}
+
+function artistsText(song: NeteaseSong): string {
+  const names = artistNames(song);
   return names.length ? names.join(" / ") : "未知歌手";
 }
 
@@ -24,12 +29,28 @@ function albumText(song: NeteaseSong): string {
   return "";
 }
 
+function isLiveOrCover(song: NeteaseSong): boolean {
+  const text = [song.name ?? "", albumText(song), ...(song.alia ?? [])].join(" ");
+  return /live|现场|演唱会|翻唱|cover|伴奏|remix|混音/i.test(text);
+}
+
+function rankSong(song: NeteaseSong): number {
+  const names = artistNames(song);
+  const exactSoloArtist = names.length === 1 && names[0] === "周杰伦";
+  const hasJayChou = names.includes("周杰伦");
+  let score = exactSoloArtist ? 100 : hasJayChou ? 35 : 0;
+  if (isLiveOrCover(song)) score -= 80;
+  return score;
+}
+
 async function searchNetease(keyword: string, page: number): Promise<{ songs: NeteaseSong[]; total: number }> {
+  // Fetch a wider candidate window so studio solo recordings can be ranked ahead of live/collaborative results.
+  const limit = 100;
   const body = new URLSearchParams({
     s: keyword.slice(0, 60),
     type: "1",
-    offset: String((page - 1) * 20),
-    limit: "20",
+    offset: String((page - 1) * limit),
+    limit: String(limit),
     total: "true",
     csrf_token: "",
   });
@@ -76,7 +97,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request }) => {
 
   try {
     const result = await searchNetease(keyword, page);
-    const tracks = result.songs.map((song) => {
+    const rankedSongs = [...result.songs].sort((a, b) => rankSong(b) - rankSong(a));
+    const tracks = rankedSongs.map((song) => {
       const id = String(song.id ?? "");
       const title = String(song.name ?? "未知歌曲");
       const artist = artistsText(song);
@@ -94,7 +116,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request }) => {
           albumName: album,
         },
       };
-    }).filter((track) => track.id);
+    }).filter((track) => track.id).slice(0, 20);
 
     return Response.json(
       { tracks, total: result.total, page, source: "wy", sourceName: "网易云音乐" },
