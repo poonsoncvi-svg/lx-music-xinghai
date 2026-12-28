@@ -1,0 +1,157 @@
+export type XingHaiInit = {
+  sources?: Record<string, { name?: string; type?: string; qualitys?: Record<string, string> }>
+  actions?: string[]
+}
+
+type PluginMessage =
+  | { channel: 'xinghai'; type: 'inited'; data: XingHaiInit }
+  | { channel: 'xinghai'; type: 'http'; id: number; url: string; options?: RequestInit }
+  | { channel: 'xinghai'; type: 'log'; level?: string; message?: string }
+
+type Pending = { resolve: (value: unknown) => void; reject: (reason: Error) => void }
+
+export class XingHaiBridge {
+  private frame: HTMLIFrameElement
+  private pending = new Map<number, Pending>()
+  private nextId = 1
+  private messageHandler: (event: MessageEvent) => void
+  private initHandler?: (data: XingHaiInit) => void
+  private connected = false
+
+  constructor(frame: HTMLIFrameElement, onInit?: (data: XingHaiInit) => void) {
+    this.frame = frame
+    this.initHandler = onInit
+    this.messageHandler = (event) => { void this.handleMessage(event) }
+    window.addEventListener('message', this.messageHandler)
+  }
+
+  async connect() {
+    if (!this.frame.contentWindow) throw new Error('星海隔离运行框架尚未就绪')
+    const response = await fetch('/api/xinghai-script')
+    if (!response.ok) throw new Error(`星海脚本加载失败（HTTP ${response.status}）`)
+    const script = await response.text()
+    if (!script.trim()) throw new Error('星海脚本内容为空')
+    this.frame.contentWindow.postMessage({ channel: 'xinghai-host', type: 'load-script', script }, '*')
+    this.connected = true
+  }
+
+  request(action: 'musicUrl' | 'lyric' | 'pic', source: string, info: unknown): Promise<unknown> {
+    if (!this.connected || !this.frame.contentWindow) {
+      return Promise.reject(new Error('星海音源尚未连接'))
+    }
+    const id = this.nextId++
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject })
+      this.frame.contentWindow!.postMessage({
+        channel: 'xinghai-host', type: 'plugin-request', id,
+        payload: { action, source, info },
+      }, '*')
+      window.setTimeout(() => {
+        const pending = this.pending.get(id)
+        if (pending) {
+          this.pending.delete(id)
+          pending.reject(new Error('星海请求超时'))
+        }
+      }, 30000)
+    })
+  }
+
+  dispose() {
+    window.removeEventListener('message', this.messageHandler)
+    for (const item of this.pending.values()) item.reject(new Error('星海连接已关闭'))
+    this.pending.clear()
+    this.connected = false
+  }
+
+  private async handleMessage(event: MessageEvent) {
+    if (event.source !== this.frame.contentWindow) return
+    const message = event.data as PluginMessage
+    if (!message || message.channel !== 'xinghai') return
+
+    if (message.type === 'inited') {
+      this.initHandler?.(message.data ?? {})
+      return
+    }
+
+    if (message.type === 'http') {
+      try {
+        const response = await fetch('/api/xinghai-proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: message.url, options: message.options ?? {} }),
+        })
+        const result = await response.json() as { body?: unknown; error?: string }
+        this.frame.contentWindow?.postMessage({
+          channel: 'xinghai-host', type: 'http-result', id: message.id,
+          error: response.ok ? undefined : (result.error ?? `HTTP ${response.status}`),
+          body: result.body,
+        }, '*')
+      } catch (error) {
+        this.frame.contentWindow?.postMessage({
+          channel: 'xinghai-host', type: 'http-result', id: message.id,
+          error: error instanceof Error ? error.message : '网络请求失败',
+        }, '*')
+      }
+      return
+    }
+
+    if (message.type === 'log') {
+      console.info('[XingHai]', message.level ?? 'info', message.message ?? '')
+    }
+  }
+}
+
+export const xinghaiFrameDocument = `<!doctype html>
+<html><head><meta charset="utf-8"></head><body>
+<script>
+(() => {
+  const listeners = new Map()
+  const pending = new Map()
+  let requestId = 1
+  const EVENT_NAMES = { inited: 'inited', request: 'request' }
+  const on = (name, handler) => {
+    if (!listeners.has(name)) listeners.set(name, [])
+    listeners.get(name).push(handler)
+  }
+  const send = (name, data) => {
+    if (name === EVENT_NAMES.inited) parent.postMessage({channel:'xinghai',type:'inited',data}, '*')
+  }
+  const request = (url, options, callback) => {
+    const id = requestId++
+    pending.set(id, callback)
+    parent.postMessage({channel:'xinghai',type:'http',id,url,options: options || {}}, '*')
+  }
+  globalThis.lx = { EVENT_NAMES, on, send, request, env: 'web' }
+
+  window.addEventListener('message', async (event) => {
+    const msg = event.data
+    if (!msg || msg.channel !== 'xinghai-host') return
+    if (msg.type === 'load-script') {
+      try {
+        const script = document.createElement('script')
+        script.textContent = msg.script
+        document.body.appendChild(script)
+      } catch (error) {
+        parent.postMessage({channel:'xinghai',type:'log',level:'error',message:String(error)}, '*')
+      }
+    }
+    if (msg.type === 'http-result') {
+      const callback = pending.get(msg.id)
+      if (!callback) return
+      pending.delete(msg.id)
+      callback(msg.error ? new Error(msg.error) : null, { body: msg.body })
+    }
+    if (msg.type === 'plugin-request') {
+      const handlers = listeners.get(EVENT_NAMES.request) || []
+      try {
+        if (!handlers.length) throw new Error('插件没有注册 request 事件')
+        let result
+        for (const handler of handlers) result = await handler(msg.payload)
+        parent.postMessage({channel:'xinghai',type:'request-result',id:msg.id,result}, '*')
+      } catch (error) {
+        parent.postMessage({channel:'xinghai',type:'request-result',id:msg.id,error:String(error)}, '*')
+      }
+    }
+  })
+})()
+</script></body></html>`
