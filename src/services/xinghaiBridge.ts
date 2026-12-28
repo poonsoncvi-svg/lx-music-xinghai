@@ -6,7 +6,7 @@ export type XingHaiInit = {
 type PluginMessage =
   | { channel: 'xinghai'; type: 'inited'; data: XingHaiInit }
   | { channel: 'xinghai'; type: 'http'; id: number; url: string; options?: RequestInit }
-  | { channel: 'xinghai'; type: 'log'; level?: string; message?: string }
+  | { channel: 'xinghai'; type: 'request-result'; id: number; result?: unknown; error?: string }\n  | { channel: 'xinghai'; type: 'log'; level?: string; message?: string }
 
 type Pending = { resolve: (value: unknown) => void; reject: (reason: Error) => void }
 
@@ -68,7 +68,7 @@ export class XingHaiBridge {
     const message = event.data as PluginMessage
     if (!message || message.channel !== 'xinghai') return
 
-    if (message.type === 'inited') {
+    if (message.type === 'request-result') {\n      const pending = this.pending.get(message.id)\n      if (!pending) return\n      this.pending.delete(message.id)\n      if (message.error) pending.reject(new Error(message.error))\n      else pending.resolve(message.result)\n      return\n    }\n\n    if (message.type === 'inited') {
       this.initHandler?.(message.data ?? {})
       return
     }
