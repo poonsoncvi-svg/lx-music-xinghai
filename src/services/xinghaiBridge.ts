@@ -151,10 +151,19 @@ export class XingHaiBridge {
             const audioUrl = body && typeof body === 'object' ? (body as Record<string, unknown>).url : undefined
             const urlState = typeof audioUrl === 'string' ? (audioUrl.trim() ? `有值(${audioUrl.length}字符)` : '空字符串') : audioUrl == null ? '缺失或为空' : `非字符串(${typeof audioUrl})`
             const rawText = typeof body === 'string' ? body.trim() : ''
-            const safeText = rawText && !/<\/?(html|!doctype|head|body)/i.test(rawText)
-              ? rawText.replace(/[\r\n\t]+/g, ' ').slice(0, 100)
-              : ''
-            const summary = `GD响应诊断：HTTP ${result.statusCode ?? response.status}；音频url=${urlState}；Retry-After=${String(retryAfter).slice(0, 40) || '未提供'}；剩余额度=${String(rateLimit).slice(0, 20) || '未提供'}；响应类型=${String(contentType).slice(0, 60) || '未提供'}；字段=${fields.join(',') || typeof body}；code=${String(code).slice(0, 40)}；上游边缘信息=${edgeMeta || '未提供'}；说明=${String(detail).slice(0, 120) || safeText || '无'}`
+            // Keep HTML diagnostics to a short, sanitized title/text excerpt so we can
+            // distinguish a Cloudflare-generated block page from an origin error page.
+            const htmlTitle = rawText.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]
+              ?.replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&')
+              .replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) ?? ''
+            const safeText = rawText
+              .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+              .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&')
+              .replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)
+            const htmlDetail = htmlTitle ? \`页面标题=\${htmlTitle}；页面摘要=\${safeText}\` : safeText
+            const summary = \`GD响应诊断：HTTP \${result.statusCode ?? response.status}；音频url=\${urlState}；Retry-After=\${String(retryAfter).slice(0, 40) || '未提供'}；剩余额度=\${String(rateLimit).slice(0, 20) || '未提供'}；响应类型=\${String(contentType).slice(0, 60) || '未提供'}；字段=\${fields.join(',') || typeof body}；code=\${String(code).slice(0, 40)}；上游边缘信息=\${edgeMeta || '未提供'}；说明=\${String(detail).slice(0, 120) || htmlDetail || '无'}\`
             this.diagnosticLogs.push(summary)
             if (this.diagnosticLogs.length > 12) this.diagnosticLogs.shift()
             console.info('[XingHai]', summary)
