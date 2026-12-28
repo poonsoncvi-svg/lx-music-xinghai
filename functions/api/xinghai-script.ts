@@ -1,6 +1,8 @@
 const SOURCE_URLS = [
-  'https://lx.liurr.dynv6.net:9528/lx-dfb2e9/s/xinghai.js',
+  // Prefer the publicly maintained fallback; its JavaScript syntax was verified.
+  // The primary host's current response triggers an opaque Safari Script error.
   'https://raw.githubusercontent.com/cdyUuu/lx-music-xinghai-source/main/xinghai-music-source.js',
+  'https://lx.liurr.dynv6.net:9528/lx-dfb2e9/s/xinghai.js',
 ]
 
 export const onRequestGet: PagesFunction = async () => {
