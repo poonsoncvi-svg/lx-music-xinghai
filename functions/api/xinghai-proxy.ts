@@ -1,0 +1,44 @@
+interface Env {}
+const ALLOWED_ORIGIN = 'https://yy.kxwa.top'
+const ALLOWED_PREFIX = '/lx/api/'
+
+export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
+  try {
+    const input = await request.json() as { url?: string; options?: RequestInit }
+    if (!input.url) return Response.json({ error: '缺少请求地址' }, { status: 400 })
+    const target = new URL(input.url)
+    if (target.origin !== ALLOWED_ORIGIN || !target.pathname.startsWith(ALLOWED_PREFIX)) {
+      return Response.json({ error: '请求目标不在星海 API 白名单内' }, { status: 403 })
+    }
+
+    const options = input.options ?? {}
+    const method = String(options.method ?? 'GET').toUpperCase()
+    if (!['GET', 'POST'].includes(method)) {
+      return Response.json({ error: '不允许的请求方法' }, { status: 405 })
+    }
+
+    const incomingHeaders = new Headers(options.headers)
+    const headers = new Headers()
+    for (const name of ['accept', 'content-type', 'x-client', 'x-token', 'user-agent']) {
+      const value = incomingHeaders.get(name)
+      if (value) headers.set(name, value)
+    }
+    if (!headers.has('user-agent')) headers.set('user-agent', 'lx-music')
+
+    const upstream = await fetch(target.toString(), {
+      method,
+      headers,
+      body: method === 'POST' && options.body ? String(options.body) : undefined,
+      redirect: 'follow',
+    })
+    const text = await upstream.text()
+    let body: unknown = text
+    try { body = JSON.parse(text) } catch { /* keep text response */ }
+    return Response.json({ body }, {
+      status: upstream.ok ? 200 : upstream.status,
+      headers: { 'Cache-Control': 'no-store' },
+    })
+  } catch (error) {
+    return Response.json({ error: error instanceof Error ? error.message : '星海代理请求失败' }, { status: 502 })
+  }
+}
