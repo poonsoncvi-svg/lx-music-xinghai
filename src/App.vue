@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Disc3, Search, ListMusic, Heart, Clock3, Play, Pause, SkipBack, SkipForward, Radio, Waves, PlugZap } from 'lucide-vue-next'
 import { XingHaiBridge, xinghaiFrameDocument, type XingHaiInit } from './services/xinghaiBridge'
 
@@ -14,6 +14,9 @@ const activeTab = ref<'discover' | 'library' | 'history'>('discover')
 const isPlaying = ref(false)
 const currentTrack = ref<Track | null>(null)
 const tracks = ref<Track[]>([])
+const jayFavorites = ref<Track[]>([])
+const favoritesLoading = ref(false)
+const visibleTracks = computed(() => activeTab.value === 'library' ? jayFavorites.value : filteredTracks.value)
 const notice = ref('尚未连接星海插件')
 const pluginStatus = ref('未连接')
 const pluginSources = ref<string[]>([])
@@ -34,6 +37,22 @@ const filteredTracks = computed(() => {
   if (!q) return tracks.value
   return tracks.value.filter(t => [t.title, t.artist, t.album].some(v => v.toLowerCase().includes(q)))
 })
+
+async function loadJayChouFavorites() {
+  favoritesLoading.value = true
+  try {
+    const response = await fetch('/api/search?q=' + encodeURIComponent('周杰伦') + '&page=1&source=wy')
+    const result = await response.json() as { tracks?: Track[]; error?: string }
+    if (!response.ok) throw new Error(result.error || '周杰伦歌曲加载失败')
+    jayFavorites.value = (result.tracks ?? []).filter(track => track.artist.trim() === '周杰伦' && !/live|现场|演唱会|翻唱|cover|伴奏|remix|混音/i.test(track.title + ' ' + track.album)).slice(0, 30)
+  } catch (error) {
+    notice.value = '周杰伦收藏加载失败：' + (error instanceof Error ? error.message : '请稍后重试')
+  } finally {
+    favoritesLoading.value = false
+  }
+}
+
+onMounted(() => { void loadJayChouFavorites() })
 
 function onFrameLoad() {
   if (!frame.value || bridge) return
@@ -168,7 +187,7 @@ onBeforeUnmount(() => bridge?.dispose())
     <header class="topbar">
       <div class="brand-mark"><Waves :size="20" /></div>
       <div class="brand-copy">
-        <strong>洛雪 <span>· 星海</span></strong>
+        <strong>潘公子 <span>· 星海</span></strong>
         <small>ONE SOURCE. PURE MUSIC.</small>
       </div>
       <div class="source-pill"><i></i> 星海专属</div>
@@ -176,8 +195,8 @@ onBeforeUnmount(() => bridge?.dispose())
 
     <section class="hero">
       <p class="eyebrow">YOUR MUSIC SPACE</p>
-      <h1>让音乐，<br /><em>自由流动。</em></h1>
-      <p class="hero-sub">简洁、沉浸，只使用星海音源。</p>
+      <h1>潘公子的<br /><em>专属音乐空间。</em></h1>
+      <p class="hero-sub">为喜欢的旋律留一个位置 · 星海专属音源</p>
       <div class="source-select-wrap">
         <label for="music-source">搜索音源</label>
         <select id="music-source" v-model="selectedSource" :disabled="searching">
@@ -196,7 +215,7 @@ onBeforeUnmount(() => bridge?.dispose())
         <p class="eyebrow">YOUR COLLECTION</p>
         <h2>{{ activeTab === 'discover' ? '音乐空间' : activeTab === 'library' ? '我的收藏' : '最近播放' }}</h2>
       </div>
-      <span class="count">{{ totalTracks || filteredTracks.length }} 首</span>
+      <span class="count">{{ activeTab === 'library' ? jayFavorites.length : totalTracks || filteredTracks.length }} 首</span>
     </section>
 
     <nav class="tabs" aria-label="音乐导航">
@@ -205,7 +224,12 @@ onBeforeUnmount(() => bridge?.dispose())
       <button :class="{ active: activeTab === 'history' }" @click="activeTab = 'history'"><Clock3 :size="16" />最近</button>
     </nav>
 
-    <section class="empty-state">
+    <section v-if="activeTab === 'library'" class="library-intro">
+      <div><Heart :size="18" /><b>周杰伦 · 个人作品精选</b></div>
+      <p>{{ favoritesLoading ? '正在整理周杰伦的个人歌曲…' : '已筛选周杰伦本人演唱，排除现场、翻唱和伴奏版本。' }}</p>
+      <button v-if="!favoritesLoading && !jayFavorites.length" @click="loadJayChouFavorites">重新加载歌曲</button>
+    </section>
+    <section v-else class="empty-state">
       <div class="empty-disc"><Radio :size="34" /></div>
       <h3>星海音源连接</h3>
       <p>{{ notice }}</p>
@@ -219,8 +243,8 @@ onBeforeUnmount(() => bridge?.dispose())
       </button>
     </section>
 
-    <section v-if="filteredTracks.length" class="track-list">
-      <button v-for="track in filteredTracks" :key="track.id" class="track-row" @click="play(track)">
+    <section v-if="visibleTracks.length" class="track-list">
+      <button v-for="track in visibleTracks" :key="track.id" class="track-row" @click="play(track)">
         <span class="track-art"><Disc3 :size="20" /></span>
         <span class="track-meta"><b>{{ track.title }}</b><small>{{ track.artist }} · {{ track.album }}</small></span>
         <Play :size="17" />
