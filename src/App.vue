@@ -13,6 +13,7 @@ const notice = ref('尚未连接星海插件')
 const pluginStatus = ref('未连接')
 const pluginSources = ref<string[]>([])
 const connecting = ref(false)
+const searching = ref(false)
 const frame = ref<HTMLIFrameElement | null>(null)
 let bridge: XingHaiBridge | null = null
 
@@ -51,10 +52,28 @@ async function connectXingHai() {
   }
 }
 
-function search() {
-  notice.value = keyword.value.trim()
-    ? '星海 v3.2.23 当前脚本不包含搜索处理器。播放器不会改用其他音源；需要先确认星海搜索 API。'
-    : '请输入歌曲名或歌手名'
+async function search() {
+  const query = keyword.value.trim()
+  if (!query) {
+    notice.value = '请输入歌曲名或歌手名'
+    return
+  }
+  searching.value = true
+  tracks.value = []
+  notice.value = `正在通过 QQ 音乐目录搜索“${query}”…播放解析仍只使用星海。`
+  try {
+    const response = await fetch(`/api/search?q=${encodeURIComponent(query)}&page=1`)
+    const result = await response.json() as { tracks?: Track[]; total?: number; error?: string }
+    if (!response.ok) throw new Error(result.error || `搜索请求失败（HTTP ${response.status}）`)
+    tracks.value = result.tracks ?? []
+    notice.value = tracks.value.length
+      ? `找到 ${result.total || tracks.value.length} 首歌曲。搜索来自 QQ 音乐目录，播放地址由星海解析。`
+      : '没有找到歌曲，请换一个关键词再试。'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : '歌曲搜索失败，请稍后重试。'
+  } finally {
+    searching.value = false
+  }
 }
 
 async function play(track: Track) {
@@ -97,7 +116,7 @@ onBeforeUnmount(() => bridge?.dispose())
       <div class="search-box">
         <Search :size="19" />
         <input v-model="keyword" placeholder="搜索歌曲、歌手或专辑" @keydown.enter="search" />
-        <button @click="search">搜索</button>
+        <button :disabled="searching" @click="search">{{ searching ? '搜索中…' : '搜索' }}</button>
       </div>
     </section>
 
