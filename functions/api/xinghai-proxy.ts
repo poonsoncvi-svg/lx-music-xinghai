@@ -25,9 +25,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
     }
     if (!headers.has('user-agent')) headers.set('user-agent', 'lx-music')
 
-    let body: BodyInit | undefined
+    let requestBody: BodyInit | undefined
     if (method === 'POST' && options.body != null) {
-      body = typeof options.body === 'string'
+      requestBody = typeof options.body === 'string'
         ? options.body
         : JSON.stringify(options.body)
       if (!headers.has('content-type') && typeof options.body !== 'string') {
@@ -38,16 +38,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
     const upstream = await fetch(target.toString(), {
       method,
       headers,
-      body,
+      body: requestBody,
       redirect: 'manual',
     })
     if (upstream.status >= 300 && upstream.status < 400) {
       return Response.json({ error: '星海 API 返回重定向，已按安全策略拒绝' }, { status: 502 })
     }
     const text = await upstream.text()
-    let body: unknown = text
-    try { body = JSON.parse(text) } catch { /* keep text response */ }
-    return Response.json({ body }, {
+    let responseBody: unknown = text
+    try { responseBody = JSON.parse(text) } catch { /* keep text response */ }
+    return Response.json({ body: responseBody }, {
       status: upstream.ok ? 200 : upstream.status,
       headers: { 'Cache-Control': 'no-store' },
     })
