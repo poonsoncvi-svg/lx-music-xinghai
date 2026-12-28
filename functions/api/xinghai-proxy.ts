@@ -1,13 +1,19 @@
 interface Env {}
-const ALLOWED_ORIGIN = 'https://yy.kxwa.top'
-const ALLOWED_PREFIX = '/lx/api/'
+const ALLOWED_TARGETS = [
+  { origin: 'https://yy.zddyr.top', path: '/lx/api/' },
+  { origin: 'https://zrcdy.dpdns.org', path: '/lx/api/' },
+  { origin: 'https://music-api.gdstudio.xyz', path: '/api.php' },
+] as const
 
 export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
   try {
     const input = await request.json() as { url?: string; options?: RequestInit }
     if (!input.url) return Response.json({ error: '缺少请求地址' }, { status: 400 })
     const target = new URL(input.url)
-    if (target.origin !== ALLOWED_ORIGIN || !target.pathname.startsWith(ALLOWED_PREFIX)) {
+    const allowed = ALLOWED_TARGETS.some(({ origin, path }) =>
+      target.origin === origin && (path.endsWith('/') ? target.pathname.startsWith(path) : target.pathname === path)
+    )
+    if (!allowed) {
       return Response.json({ error: '请求目标不在星海 API 白名单内' }, { status: 403 })
     }
 
