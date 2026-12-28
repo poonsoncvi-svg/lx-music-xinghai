@@ -138,7 +138,9 @@ export class XingHaiBridge {
             const code = body && typeof body === 'object' ? (body as Record<string, unknown>).code ?? '' : ''
             const retryAfter = result.headers?.['retry-after'] ?? ''
             const rateLimit = result.headers?.['x-ratelimit-remaining'] ?? ''
-            const summary = `GD响应诊断：HTTP ${result.statusCode ?? response.status}；Retry-After=${String(retryAfter).slice(0, 40) || '未提供'}；剩余额度=${String(rateLimit).slice(0, 20) || '未提供'}；字段=${fields.join(',') || typeof body}；code=${String(code).slice(0, 40)}；说明=${String(detail).slice(0, 120) || '无'}`
+            const audioUrl = body && typeof body === 'object' ? (body as Record<string, unknown>).url : undefined
+            const urlState = typeof audioUrl === 'string' ? (audioUrl.trim() ? `有值(${audioUrl.length}字符)` : '空字符串') : audioUrl == null ? '缺失或为空' : `非字符串(${typeof audioUrl})`
+            const summary = `GD响应诊断：HTTP ${result.statusCode ?? response.status}；音频url=${urlState}；Retry-After=${String(retryAfter).slice(0, 40) || '未提供'}；剩余额度=${String(rateLimit).slice(0, 20) || '未提供'}；字段=${fields.join(',') || typeof body}；code=${String(code).slice(0, 40)}；说明=${String(detail).slice(0, 120) || '无'}`
             this.diagnosticLogs.push(summary)
             if (this.diagnosticLogs.length > 12) this.diagnosticLogs.shift()
             console.info('[XingHai]', summary)
