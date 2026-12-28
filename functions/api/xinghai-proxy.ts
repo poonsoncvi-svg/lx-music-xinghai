@@ -14,7 +14,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
       target.origin === origin && (path.endsWith('/') ? target.pathname.startsWith(path) : target.pathname === path)
     )
     if (!allowed) {
-      return Response.json({ error: '请求目标不在星海 API 白名单内' }, { status: 403 })
+      return Response.json({ error: '请求目标不在潘公子 API 白名单内' }, { status: 403 })
     }
 
     const options = input.options ?? {}
@@ -48,7 +48,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
       redirect: 'manual',
     })
     if (upstream.status >= 300 && upstream.status < 400) {
-      return Response.json({ error: '星海 API 返回重定向，已按安全策略拒绝' }, { status: 502 })
+      return Response.json({ error: '潘公子 API 返回重定向，已按安全策略拒绝' }, { status: 502 })
     }
     const text = await upstream.text()
     let responseBody: unknown = text
@@ -70,6 +70,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
       headers: { 'Cache-Control': 'no-store' },
     })
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : '星海代理请求失败' }, { status: 502 })
+    return Response.json({ error: error instanceof Error ? error.message : '潘公子代理请求失败' }, { status: 502 })
   }
 }
