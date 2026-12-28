@@ -120,10 +120,12 @@ export class XingHaiBridge {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: message.url, options: message.options ?? {} }),
         })
-        const result = await response.json() as { body?: unknown; error?: string }
+        const result = await response.json() as { body?: unknown; error?: string; statusCode?: number; headers?: Record<string, string> }
         this.frame.contentWindow?.postMessage({
           channel: 'xinghai-host', type: 'http-result', id: message.id,
-          error: response.ok ? undefined : (result.error ?? `HTTP ${response.status}`),
+          error: result.error ?? (response.ok ? undefined : `HTTP ${response.status}`),
+          statusCode: result.statusCode ?? response.status,
+          headers: result.headers ?? {},
           body: result.body,
         }, '*')
       } catch (error) {
@@ -212,7 +214,7 @@ export const xinghaiFrameDocument = `<!doctype html>
       const callback = pending.get(msg.id)
       if (!callback) return
       pending.delete(msg.id)
-      callback(msg.error ? new Error(msg.error) : null, { body: msg.body })
+      callback(msg.error ? new Error(msg.error) : null, { body: msg.body, statusCode: msg.statusCode, headers: msg.headers || {} })
     }
     if (msg.type === 'plugin-request') {
       const handlers = listeners.get(EVENT_NAMES.request) || []
