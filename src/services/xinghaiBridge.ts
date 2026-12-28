@@ -31,11 +31,11 @@ export class XingHaiBridge {
   }
 
   async connect() {
-    if (!this.frame.contentWindow) throw new Error('星海隔离运行框架尚未就绪')
+    if (!this.frame.contentWindow) throw new Error('潘公子隔离运行框架尚未就绪')
     const response = await fetch('/api/xinghai-script')
-    if (!response.ok) throw new Error(`星海脚本加载失败（HTTP ${response.status}）`)
+    if (!response.ok) throw new Error(`潘公子脚本加载失败（HTTP ${response.status}）`)
     const script = await response.text()
-    if (!script.trim()) throw new Error('星海脚本内容为空')
+    if (!script.trim()) throw new Error('潘公子脚本内容为空')
     this.connected = true
     this.diagnosticLogs = [`脚本已下载（${script.length} 字符），准备注入隔离框架`]
     this.logHandler?.(this.diagnosticLogs[0])
@@ -44,7 +44,7 @@ export class XingHaiBridge {
     try {
       await Promise.race([
         initialized,
-        new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error(`星海初始化超时（15秒）。最近日志：${this.diagnosticLogs.slice(-5).join('；') || '没有收到隔离框架日志'}`)), 15000)),
+        new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error(`潘公子初始化超时（15秒）。最近日志：${this.diagnosticLogs.slice(-5).join('；') || '没有收到隔离框架日志'}`)), 15000)),
       ])
     } catch (error) {
       this.connected = false
@@ -55,7 +55,7 @@ export class XingHaiBridge {
 
   request(action: 'musicUrl' | 'lyric' | 'pic', source: string, info: unknown): Promise<unknown> {
     if (!this.connected || !this.frame.contentWindow) {
-      return Promise.reject(new Error('星海音源尚未连接'))
+      return Promise.reject(new Error('潘公子音源尚未连接'))
     }
     const id = this.nextId++
     return new Promise((resolve, reject) => {
@@ -67,7 +67,7 @@ export class XingHaiBridge {
         safeInfo = JSON.parse(JSON.stringify(info))
       } catch {
         this.pending.delete(id)
-        reject(new Error('歌曲信息无法序列化，无法发送给星海插件'))
+        reject(new Error('歌曲信息无法序列化，无法发送给潘公子插件'))
         return
       }
       try {
@@ -77,13 +77,13 @@ export class XingHaiBridge {
         }, '*')
       } catch (error) {
         this.pending.delete(id)
-        reject(error instanceof Error ? error : new Error('发送星海请求失败'))
+        reject(error instanceof Error ? error : new Error('发送潘公子请求失败'))
       }
       window.setTimeout(() => {
         const pending = this.pending.get(id)
         if (pending) {
           this.pending.delete(id)
-          pending.reject(new Error('星海请求超时'))
+          pending.reject(new Error('潘公子请求超时'))
         }
       }, 30000)
     })
@@ -91,7 +91,7 @@ export class XingHaiBridge {
 
   dispose() {
     window.removeEventListener('message', this.messageHandler)
-    for (const item of this.pending.values()) item.reject(new Error('星海连接已关闭'))
+    for (const item of this.pending.values()) item.reject(new Error('潘公子连接已关闭'))
     this.pending.clear()
     this.connected = false
   }
@@ -157,7 +157,7 @@ export class XingHaiBridge {
       } catch (error) {
         this.frame.contentWindow?.postMessage({
           channel: 'xinghai-host', type: 'http-result', id: message.id,
-          error: '星海代理请求失败：' + (error instanceof Error ? error.message : '网络请求失败'),
+          error: '潘公子代理请求失败：' + (error instanceof Error ? error.message : '网络请求失败'),
         }, '*')
       }
       return
@@ -180,7 +180,7 @@ export const xinghaiFrameDocument = `<!doctype html>
   const report = (level, message) => parent.postMessage({channel:'xinghai',type:'log',level,message:String(message)}, '*')
   window.addEventListener('error', event => { const detail = event.error?.stack || (event.error?.name ? event.error.name + ': ' + event.error.message : '无可读取的异常堆栈'); report('error', '隔离框架脚本异常：' + (event.message || '未知错误') + '（' + (event.filename || 'inline') + ':' + (event.lineno || 0) + ':' + (event.colno || 0) + '）；详情：' + detail) })
   window.addEventListener('unhandledrejection', event => report('error', '隔离框架未处理的 Promise 异常：' + (event.reason?.stack || event.reason || '未知原因')))
-  report('info', '隔离框架就绪，等待星海脚本注入')
+  report('info', '隔离框架就绪，等待潘公子脚本注入')
   const listeners = new Map()
   const pending = new Map()
   let requestId = 1
@@ -227,7 +227,7 @@ export const xinghaiFrameDocument = `<!doctype html>
       parent.postMessage({channel:'xinghai',type:'http',id,url:String(url),options:safeOptions}, '*')
     } catch (error) {
       pending.delete(id)
-      callback(new Error('星海网络请求参数传递失败：' + (error instanceof Error ? error.message : String(error))))
+      callback(new Error('潘公子网络请求参数传递失败：' + (error instanceof Error ? error.message : String(error))))
     }
   }
   globalThis.lx = { EVENT_NAMES, on, send, request, env: 'web' }
@@ -238,12 +238,12 @@ export const xinghaiFrameDocument = `<!doctype html>
     if (msg.type === 'load-script') {
       try {
         const script = document.createElement('script')
-        script.onerror = event => report('error', '星海脚本元素加载错误：' + String(event?.message || event || '未知错误'))
+        script.onerror = event => report('error', '潘公子脚本元素加载错误：' + String(event?.message || event || '未知错误'))
         script.textContent = msg.script + '\\n//# sourceURL=xinghai-source.js'
         document.body.appendChild(script)
-        report('info', '星海脚本标签已注入，等待 inited 初始化事件')
+        report('info', '潘公子脚本标签已注入，等待 inited 初始化事件')
       } catch (error) {
-        report('error', '注入星海脚本失败：' + (error?.stack || error))
+        report('error', '注入潘公子脚本失败：' + (error?.stack || error))
       }
     }
     if (msg.type === 'http-result') {
@@ -283,7 +283,7 @@ export const xinghaiFrameDocument = `<!doctype html>
         const safeResult = toWireValue(result)
         parent.postMessage({channel:'xinghai',type:'request-result',id:msg.id,result:safeResult}, '*')
       } catch (error) {
-        parent.postMessage({channel:'xinghai',type:'request-result',id:msg.id,error:'星海插件 musicUrl 处理失败：' + String(error)}, '*')
+        parent.postMessage({channel:'xinghai',type:'request-result',id:msg.id,error:'潘公子插件 musicUrl 处理失败：' + String(error)}, '*')
       }
     }
   })
