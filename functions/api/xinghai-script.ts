@@ -1,32 +1,44 @@
-const SOURCE_URL = 'https://lx.liurr.dynv6.net:9528/lx-dfb2e9/s/xinghai.js'
+const SOURCE_URLS = [
+  'https://lx.liurr.dynv6.net:9528/lx-dfb2e9/s/xinghai.js',
+  'https://raw.githubusercontent.com/cdyUuu/lx-music-xinghai-source/main/xinghai-music-source.js',
+]
 
 export const onRequestGet: PagesFunction = async () => {
-  try {
-    const response = await fetch(SOURCE_URL, {
-      headers: { 'Accept': 'application/javascript, text/javascript, */*' },
-      redirect: 'manual',
-    })
-    if (response.status >= 300 && response.status < 400) {
-      return new Response('星海脚本地址发生重定向，已按安全策略停止加载', { status: 502 })
+  const failures: string[] = []
+  for (const sourceUrl of SOURCE_URLS) {
+    try {
+      const response = await fetch(sourceUrl, {
+        headers: {
+          'Accept': 'application/javascript, text/javascript, */*',
+          'User-Agent': 'LX-Music-XingHai-Loader/1.0',
+        },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(10000),
+      })
+      if (!response.ok) {
+        failures.push(`${new URL(sourceUrl).hostname}: HTTP ${response.status}`)
+        continue
+      }
+      const script = await response.text()
+      if (!script.trim() || !script.includes('XingHaiMusicSource')) {
+        failures.push(`${new URL(sourceUrl).hostname}: 返回内容不是有效的星海脚本`)
+        continue
+      }
+      return new Response(script, {
+        headers: {
+          'Content-Type': 'application/javascript; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+          'X-Content-Type-Options': 'nosniff',
+          'X-XingHai-Script-Source': new URL(sourceUrl).hostname,
+        },
+      })
+    } catch (error) {
+      failures.push(`${new URL(sourceUrl).hostname}: ${error instanceof Error ? error.message : '请求失败'}`)
     }
-    if (!response.ok) {
-      return new Response('无法从星海脚本地址取得脚本', { status: 502 })
-    }
-    const script = await response.text()
-    if (!script.trim() || !script.includes('XingHaiMusicSource')) {
-      return new Response('返回内容不像星海音源脚本，已停止加载', { status: 502 })
-    }
-    return new Response(script, {
-      headers: {
-        'Content-Type': 'application/javascript; charset=utf-8',
-        'Cache-Control': 'public, max-age=300',
-        'X-Content-Type-Options': 'nosniff',
-      },
-    })
-  } catch (error) {
-    return new Response(
-      error instanceof Error ? `星海脚本抓取失败：${error.message}` : '星海脚本抓取失败',
-      { status: 502 },
-    )
   }
+
+  return new Response(`星海脚本所有来源均加载失败：${failures.join('；')}`, {
+    status: 502,
+    headers: { 'Cache-Control': 'no-store' },
+  })
 }
