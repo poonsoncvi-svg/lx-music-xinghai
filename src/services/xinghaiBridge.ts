@@ -129,7 +129,7 @@ export class XingHaiBridge {
       } catch (error) {
         this.frame.contentWindow?.postMessage({
           channel: 'xinghai-host', type: 'http-result', id: message.id,
-          error: error instanceof Error ? error.message : '网络请求失败',
+          error: '星海代理请求失败：' + (error instanceof Error ? error.message : '网络请求失败'),
         }, '*')
       }
       return
@@ -191,7 +191,7 @@ export const xinghaiFrameDocument = `<!doctype html>
       parent.postMessage({channel:'xinghai',type:'http',id,url:String(url),options:safeOptions}, '*')
     } catch (error) {
       pending.delete(id)
-      callback(error instanceof Error ? error : new Error('星海网络请求参数无法安全传递'))
+      callback(new Error('星海网络请求参数传递失败：' + (error instanceof Error ? error.message : String(error))))
     }
   }
   globalThis.lx = { EVENT_NAMES, on, send, request, env: 'web' }
@@ -245,7 +245,7 @@ export const xinghaiFrameDocument = `<!doctype html>
         const safeResult = toWireValue(result)
         parent.postMessage({channel:'xinghai',type:'request-result',id:msg.id,result:safeResult}, '*')
       } catch (error) {
-        parent.postMessage({channel:'xinghai',type:'request-result',id:msg.id,error:String(error)}, '*')
+        parent.postMessage({channel:'xinghai',type:'request-result',id:msg.id,error:'星海插件 musicUrl 处理失败：' + String(error)}, '*')
       }
     }
   })
