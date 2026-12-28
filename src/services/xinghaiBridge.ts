@@ -157,8 +157,8 @@ export const xinghaiFrameDocument = `<!doctype html>
 <script>
 (() => {
   const report = (level, message) => parent.postMessage({channel:'xinghai',type:'log',level,message:String(message)}, '*')
-  window.addEventListener('error', event => report('error', `隔离框架脚本异常：${event.message || '未知错误'}（${event.filename || 'inline'}:${event.lineno || 0}:${event.colno || 0}）`))
-  window.addEventListener('unhandledrejection', event => report('error', `隔离框架未处理的 Promise 异常：${event.reason?.stack || event.reason || '未知原因'}`))
+  window.addEventListener('error', event => report('error', '隔离框架脚本异常：' + (event.message || '未知错误') + '（' + (event.filename || 'inline') + ':' + (event.lineno || 0) + ':' + (event.colno || 0) + '）'))
+  window.addEventListener('unhandledrejection', event => report('error', '隔离框架未处理的 Promise 异常：' + (event.reason?.stack || event.reason || '未知原因')))
   report('info', '隔离框架就绪，等待星海脚本注入')
   const listeners = new Map()
   const pending = new Map()
@@ -221,7 +221,7 @@ export const xinghaiFrameDocument = `<!doctype html>
         document.body.appendChild(script)
         report('info', '星海脚本标签已注入，等待 inited 初始化事件')
       } catch (error) {
-        report('error', `注入星海脚本失败：${error?.stack || error}`)
+        report('error', '注入星海脚本失败：' + (error?.stack || error))
       }
     }
     if (msg.type === 'http-result') {
