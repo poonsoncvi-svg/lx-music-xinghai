@@ -15,7 +15,10 @@ function readSongList(payload: any): { list: QQSearchSong[]; total: number } {
   const candidates = [
     payload?.music?.['search.SearchCgiService']?.data?.body?.song,
     payload?.['music.search.SearchCgiService']?.data?.body?.song,
+    payload?.req_0?.data?.body?.song,
+    payload?.req_1?.data?.body?.song,
     payload?.req?.data?.body?.song,
+    payload?.data?.body?.song,
     payload?.data?.song,
   ]
   const song = candidates.find((value) => value && Array.isArray(value.list))
