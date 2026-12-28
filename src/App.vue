@@ -12,6 +12,7 @@ const tracks = ref<Track[]>([])
 const notice = ref('尚未连接星海插件')
 const pluginStatus = ref('未连接')
 const pluginSources = ref<string[]>([])
+const pluginLogs = ref<string[]>([])
 const connecting = ref(false)
 const searching = ref(false)
 const currentPage = ref(1)
@@ -35,8 +36,10 @@ function onFrameLoad() {
     pluginSources.value = Object.keys(data.sources ?? {})
     pluginStatus.value = '插件已初始化'
     notice.value = pluginSources.value.length
-      ? `星海插件已注册：${pluginSources.value.join('、')}。当前脚本提供播放解析、歌词和封面能力；搜索接口需另行接入。`
+      ? `星海插件已注册：${pluginSources.value.join('、')}。播放解析仅由星海负责。`
       : '脚本已加载，但没有注册可用平台。'
+  }, (message) => {
+    pluginLogs.value = [...pluginLogs.value.slice(-7), message]
   })
   void connectXingHai()
 }
@@ -195,6 +198,10 @@ onBeforeUnmount(() => bridge?.dispose())
       <div class="empty-disc"><Radio :size="34" /></div>
       <h3>星海音源连接</h3>
       <p>{{ notice }}</p>
+      <details v-if="pluginLogs.length" class="plugin-diagnostics">
+        <summary>初始化诊断日志（{{ pluginLogs.length }}）</summary>
+        <ul><li v-for="(line, index) in pluginLogs" :key="index">{{ line }}</li></ul>
+      </details>
       <span class="status-line"><i></i> {{ pluginStatus }} · {{ pluginSources.length ? '平台：' + pluginSources.join(' / ') : '星海 v3.2.23' }}</span>
       <button class="connect-button" :disabled="connecting" @click="connectXingHai">
         <PlugZap :size="16" />{{ connecting ? '连接中…' : '连接星海音源' }}
