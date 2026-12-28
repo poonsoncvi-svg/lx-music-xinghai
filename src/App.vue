@@ -15,6 +15,8 @@ const pluginSources = ref<string[]>([])
 const connecting = ref(false)
 const searching = ref(false)
 const frame = ref<HTMLIFrameElement | null>(null)
+const audioElement = ref<HTMLAudioElement | null>(null)
+const audioUrl = ref('')
 let bridge: XingHaiBridge | null = null
 
 const filteredTracks = computed(() => {
@@ -76,29 +78,70 @@ async function search() {
   }
 }
 
-async function play(track: Track) {
-  if (!bridge || !track.source || !track.musicInfo) {
-    notice.value = '当前没有可供星海解析的歌曲信息。搜索接口接通后才能生成播放请求。'
-    return
+function findPlayableUrl(value: unknown, depth = 0): string {
+  if (depth > 5 || value == null) return ''
+  if (typeof value === 'string') return value.trim().startsWith('http') ? value.trim() : ''
+  if (Array.isArray(value)) {
+    for (const item of value) { const found = findPlayableUrl(item, depth + 1); if (found) return found }
+    return ''
   }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    for (const key of ['url', 'playUrl', 'musicUrl', 'src', 'audioUrl', 'location']) {
+      const candidate = record[key]
+      if (typeof candidate === 'string' && candidate.trim().startsWith('http')) return candidate.trim()
+    }
+    for (const child of Object.values(record)) {
+      if (child && typeof child === 'object') { const found = findPlayableUrl(child, depth + 1); if (found) return found }
+    }
+  }
+  return ''
+}
+
+async function play(track: Track) {
+  if (!bridge || !track.source || !track.musicInfo) { notice.value = '当前没有可供星海解析的歌曲信息。请先连接星海音源。'; return }
   currentTrack.value = track
   isPlaying.value = false
+  notice.value = '正在通过星海解析《' + track.title + '》…'
   try {
-    const result = await bridge.request('musicUrl', track.source, {
-      type: '320k',
-      musicInfo: track.musicInfo,
-    })
-    notice.value = result ? '星海已返回播放信息，下一步接入音频播放器。' : '星海没有返回可用播放地址。'
+    const result = await bridge.request('musicUrl', track.source, { type: '320k', musicInfo: track.musicInfo })
+    const url = findPlayableUrl(result)
+    if (!url) { notice.value = '星海已响应，但返回内容中没有识别到可播放地址。'; return }
+    audioUrl.value = url
+    if (!audioElement.value) throw new Error('音频播放器尚未就绪')
+    audioElement.value.src = url
+    audioElement.value.load()
+    await audioElement.value.play()
+    isPlaying.value = true
+    notice.value = '正在播放《' + track.title + '》· 星海音源'
   } catch (error) {
-    notice.value = error instanceof Error ? error.message : '星海解析失败'
+    isPlaying.value = false
+    notice.value = error instanceof Error ? '播放失败：' + error.message : '星海解析或播放失败，请稍后重试。'
   }
 }
 
+async function togglePlayback() {
+  const audio = audioElement.value
+  if (!audio || !audioUrl.value) return
+  try {
+    if (audio.paused) { await audio.play(); isPlaying.value = true }
+    else { audio.pause(); isPlaying.value = false }
+  } catch (error) {
+    isPlaying.value = false
+    notice.value = error instanceof Error ? '播放失败：' + error.message : '无法继续播放'
+  }
+}
+
+function handleAudioError() {
+  isPlaying.value = false
+  notice.value = '音频加载失败：可能是星海地址失效、跨域限制或浏览器不支持该格式。'
+}
 onBeforeUnmount(() => bridge?.dispose())
 </script>
 
 <template>
   <main class="app-shell">
+    <audio ref="audioElement" @ended="isPlaying = false" @pause="isPlaying = false" @playing="isPlaying = true" @error="handleAudioError" />
     <iframe ref="frame" class="plugin-frame" :srcdoc="xinghaiFrameDocument" sandbox="allow-scripts" title="星海插件隔离运行环境" @load="onFrameLoad"></iframe>
     <header class="topbar">
       <div class="brand-mark"><Waves :size="20" /></div>
@@ -159,7 +202,7 @@ onBeforeUnmount(() => bridge?.dispose())
       </div>
       <div class="player-controls">
         <button aria-label="上一首" disabled><SkipBack :size="19" /></button>
-        <button class="play-button" aria-label="播放或暂停" :disabled="!currentTrack" @click="isPlaying = !isPlaying">
+        <button class="play-button" aria-label="播放或暂停" :disabled="!currentTrack" @click="togglePlayback">
           <Pause v-if="isPlaying" :size="19" /><Play v-else :size="19" />
         </button>
         <button aria-label="下一首" disabled><SkipForward :size="19" /></button>
