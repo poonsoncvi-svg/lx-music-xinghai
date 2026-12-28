@@ -18,6 +18,7 @@ export class XingHaiBridge {
   private messageHandler: (event: MessageEvent) => void
   private initHandler?: (data: XingHaiInit) => void
   private connected = false
+  private initResolve?: (data: XingHaiInit) => void
 
   constructor(frame: HTMLIFrameElement, onInit?: (data: XingHaiInit) => void) {
     this.frame = frame
@@ -32,8 +33,19 @@ export class XingHaiBridge {
     if (!response.ok) throw new Error(`星海脚本加载失败（HTTP ${response.status}）`)
     const script = await response.text()
     if (!script.trim()) throw new Error('星海脚本内容为空')
-    this.frame.contentWindow.postMessage({ channel: 'xinghai-host', type: 'load-script', script }, '*')
     this.connected = true
+    const initialized = new Promise<XingHaiInit>((resolve) => { this.initResolve = resolve })
+    this.frame.contentWindow.postMessage({ channel: 'xinghai-host', type: 'load-script', script }, '*')
+    try {
+      await Promise.race([
+        initialized,
+        new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('星海脚本已加载，但未在 15 秒内完成初始化')), 15000)),
+      ])
+    } catch (error) {
+      this.connected = false
+      this.initResolve = undefined
+      throw error
+    }
   }
 
   request(action: 'musicUrl' | 'lyric' | 'pic', source: string, info: unknown): Promise<unknown> {
@@ -79,7 +91,10 @@ export class XingHaiBridge {
     }
 
     if (message.type === 'inited') {
-      this.initHandler?.(message.data ?? {})
+      const data = message.data ?? {}
+      this.initHandler?.(data)
+      this.initResolve?.(data)
+      this.initResolve = undefined
       return
     }
 
