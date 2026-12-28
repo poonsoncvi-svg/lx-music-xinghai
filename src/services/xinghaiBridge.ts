@@ -126,6 +126,25 @@ export class XingHaiBridge {
           body: JSON.stringify({ url: message.url, options: message.options ?? {} }),
         })
         const result = await response.json() as { body?: unknown; error?: string; statusCode?: number; headers?: Record<string, string> }
+        // Log only safe response metadata for GD playback diagnostics; never log request URLs or tokens.
+        try {
+          const target = new URL(message.url)
+          if (target.hostname === 'music-api.gdstudio.xyz' && target.pathname === '/api.php') {
+            const body = result.body
+            const fields = body && typeof body === 'object' ? Object.keys(body as Record<string, unknown>).slice(0, 12) : []
+            const detail = body && typeof body === 'object'
+              ? (body as Record<string, unknown>).msg ?? (body as Record<string, unknown>).message ?? (body as Record<string, unknown>).error ?? ''
+              : ''
+            const code = body && typeof body === 'object' ? (body as Record<string, unknown>).code ?? '' : ''
+            const summary = `GD响应诊断：HTTP ${result.statusCode ?? response.status}；字段=${fields.join(',') || typeof body}；code=${String(code).slice(0, 40)}；说明=${String(detail).slice(0, 120) || '无'}`
+            this.diagnosticLogs.push(summary)
+            if (this.diagnosticLogs.length > 12) this.diagnosticLogs.shift()
+            console.info('[XingHai]', summary)
+            this.logHandler?.(summary)
+          }
+        } catch {
+          // Diagnostics must never interrupt playback requests.
+        }
         this.frame.contentWindow?.postMessage({
           channel: 'xinghai-host', type: 'http-result', id: message.id,
           error: result.error ?? (response.ok ? undefined : `HTTP ${response.status}`),
