@@ -25,10 +25,20 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
     }
     if (!headers.has('user-agent')) headers.set('user-agent', 'lx-music')
 
+    let body: BodyInit | undefined
+    if (method === 'POST' && options.body != null) {
+      body = typeof options.body === 'string'
+        ? options.body
+        : JSON.stringify(options.body)
+      if (!headers.has('content-type') && typeof options.body !== 'string') {
+        headers.set('content-type', 'application/json')
+      }
+    }
+
     const upstream = await fetch(target.toString(), {
       method,
       headers,
-      body: method === 'POST' && options.body ? String(options.body) : undefined,
+      body,
       redirect: 'manual',
     })
     if (upstream.status >= 300 && upstream.status < 400) {
