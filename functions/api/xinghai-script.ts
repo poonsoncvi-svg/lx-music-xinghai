@@ -23,7 +23,7 @@ export const onRequestGet: PagesFunction = async () => {
       }
       const script = await response.text()
       if (!script.trim() || !script.includes('XingHaiMusicSource')) {
-        failures.push(`${new URL(sourceUrl).hostname}: 返回内容不是有效的星海脚本`)
+        failures.push(`${new URL(sourceUrl).hostname}: 返回内容不是有效的潘公子脚本`)
         continue
       }
       return new Response(script, {
@@ -39,7 +39,7 @@ export const onRequestGet: PagesFunction = async () => {
     }
   }
 
-  return new Response(`星海脚本所有来源均加载失败：${failures.join('；')}`, {
+  return new Response(`潘公子脚本所有来源均加载失败：${failures.join('；')}`, {
     status: 502,
     headers: { 'Cache-Control': 'no-store' },
   })
