@@ -14,6 +14,10 @@ const pluginStatus = ref('未连接')
 const pluginSources = ref<string[]>([])
 const connecting = ref(false)
 const searching = ref(false)
+const currentPage = ref(1)
+const totalTracks = ref(0)
+const pageSize = 20
+const totalPages = computed(() => Math.max(1, Math.ceil(totalTracks.value / pageSize)))
 const frame = ref<HTMLIFrameElement | null>(null)
 const audioElement = ref<HTMLAudioElement | null>(null)
 const audioUrl = ref('')
@@ -34,6 +38,7 @@ function onFrameLoad() {
       ? `星海插件已注册：${pluginSources.value.join('、')}。当前脚本提供播放解析、歌词和封面能力；搜索接口需另行接入。`
       : '脚本已加载，但没有注册可用平台。'
   })
+  void connectXingHai()
 }
 
 async function connectXingHai() {
@@ -54,28 +59,37 @@ async function connectXingHai() {
   }
 }
 
-async function search() {
+async function loadSearchPage(page: number) {
   const query = keyword.value.trim()
   if (!query) {
     notice.value = '请输入歌曲名或歌手名'
     return
   }
+  const safePage = Math.max(1, Math.min(totalPages.value, page))
   searching.value = true
-  tracks.value = []
-  notice.value = `正在通过网易云音乐目录搜索“${query}”…播放解析仍只使用星海。`
+  notice.value = `正在加载“${query}”第 ${safePage} 页…`
   try {
-    const response = await fetch(`/api/search?q=${encodeURIComponent(query)}&page=1`)
-    const result = await response.json() as { tracks?: Track[]; total?: number; error?: string }
+    const response = await fetch(`/api/search?q=${encodeURIComponent(query)}&page=${safePage}`)
+    const result = await response.json() as { tracks?: Track[]; total?: number; page?: number; error?: string }
     if (!response.ok) throw new Error(result.error || `搜索请求失败（HTTP ${response.status}）`)
     tracks.value = result.tracks ?? []
+    totalTracks.value = Number(result.total ?? tracks.value.length)
+    currentPage.value = Number(result.page ?? safePage)
     notice.value = tracks.value.length
-      ? `找到 ${result.total || tracks.value.length} 首歌曲。搜索来自网易云音乐目录，播放地址由星海解析。`
-      : '没有找到歌曲，请换一个关键词再试。'
+      ? `找到约 ${totalTracks.value} 首歌曲 · 第 ${currentPage.value}/${totalPages.value} 页。播放地址由星海解析。`
+      : '这一页没有找到歌曲，请尝试其他关键词。'
   } catch (error) {
     notice.value = error instanceof Error ? error.message : '歌曲搜索失败，请稍后重试。'
   } finally {
     searching.value = false
   }
+}
+
+async function search() {
+  currentPage.value = 1
+  totalTracks.value = 0
+  tracks.value = []
+  await loadSearchPage(1)
 }
 
 function findPlayableUrl(value: unknown, depth = 0): string {
@@ -168,7 +182,7 @@ onBeforeUnmount(() => bridge?.dispose())
         <p class="eyebrow">YOUR COLLECTION</p>
         <h2>{{ activeTab === 'discover' ? '音乐空间' : activeTab === 'library' ? '我的收藏' : '最近播放' }}</h2>
       </div>
-      <span class="count">{{ filteredTracks.length }} 首</span>
+      <span class="count">{{ totalTracks || filteredTracks.length }} 首</span>
     </section>
 
     <nav class="tabs" aria-label="音乐导航">
