@@ -43,8 +43,6 @@ async function connectXingHai() {
   notice.value = '正在安全加载星海 v3.2.23 脚本…'
   try {
     await bridge.connect()
-    pluginStatus.value = '脚本已加载，等待初始化'
-    notice.value = '脚本已送入隔离环境，等待星海插件注册事件。'
   } catch (error) {
     pluginStatus.value = '连接失败'
     notice.value = error instanceof Error ? error.message : '星海连接失败'
