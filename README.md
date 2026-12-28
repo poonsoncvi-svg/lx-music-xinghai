@@ -35,7 +35,7 @@ npm run build
 
 ## 部署
 
-可在 Cloudflare Pages 中连接本仓库，构建命令使用 `npm run build`，输出目录为 `dist`。
+可在 Cloudflare Pages 中连接本仓库，构建命令使用 `npm run build`，输出目录为 `dist`。仓库的 `wrangler.toml` 已设置 Pages 输出目录、兼容日期和 `allow_custom_ports`，用于访问原星海脚本地址的自定义 HTTPS 端口。Cloudflare 对自定义端口的支持受目标主机是否使用 Cloudflare 代理等条件影响，仍需部署后实测。
 
 ## 星海插件桥接（开发中）
 
@@ -48,4 +48,4 @@ npm run build
 
 星海 v3.2.23 插件目前已知提供 `musicUrl`、`lyric`、`pic` 请求处理，不包含歌曲搜索。平台 key（如 wy、tx、kg、kw、mg、qs）是解析请求携带的歌曲来源标识，不代表本项目会接入多个播放源。只有星海解析器负责返回播放地址。
 
-桥接层目前是适配开发版，尚未完成端到端验证，也尚未将解析结果接入 HTMLAudioElement。若脚本托管站点或 Cloudflare 出站网络无法访问配置的脚本地址，连接会明确报错，不会静默切换到其他音源。
+桥接层目前是适配开发版，尚未完成端到端验证，也尚未将解析结果接入 HTMLAudioElement。GitHub Actions 已加入类型检查和生产构建流程；当前尚未取得成功的构建运行结果。若脚本托管站点或 Cloudflare 出站网络无法访问配置的脚本地址，连接会明确报错，不会静默切换到其他音源。
