@@ -4,8 +4,11 @@ export const onRequestGet: PagesFunction = async () => {
   try {
     const response = await fetch(SOURCE_URL, {
       headers: { 'Accept': 'application/javascript, text/javascript, */*' },
-      redirect: 'follow',
+      redirect: 'manual',
     })
+    if (response.status >= 300 && response.status < 400) {
+      return new Response('星海脚本地址发生重定向，已按安全策略停止加载', { status: 502 })
+    }
     if (!response.ok) {
       return new Response('无法从星海脚本地址取得脚本', { status: 502 })
     }
