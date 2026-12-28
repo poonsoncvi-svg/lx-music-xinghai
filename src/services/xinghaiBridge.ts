@@ -19,10 +19,13 @@ export class XingHaiBridge {
   private initHandler?: (data: XingHaiInit) => void
   private connected = false
   private initResolve?: (data: XingHaiInit) => void
+  private diagnosticLogs: string[] = []
+  private logHandler?: (message: string) => void
 
-  constructor(frame: HTMLIFrameElement, onInit?: (data: XingHaiInit) => void) {
+  constructor(frame: HTMLIFrameElement, onInit?: (data: XingHaiInit) => void, onLog?: (message: string) => void) {
     this.frame = frame
     this.initHandler = onInit
+    this.logHandler = onLog
     this.messageHandler = (event) => { void this.handleMessage(event) }
     window.addEventListener('message', this.messageHandler)
   }
@@ -34,12 +37,14 @@ export class XingHaiBridge {
     const script = await response.text()
     if (!script.trim()) throw new Error('星海脚本内容为空')
     this.connected = true
+    this.diagnosticLogs = [`脚本已下载（${script.length} 字符），准备注入隔离框架`]
+    this.logHandler?.(this.diagnosticLogs[0])
     const initialized = new Promise<XingHaiInit>((resolve) => { this.initResolve = resolve })
     this.frame.contentWindow.postMessage({ channel: 'xinghai-host', type: 'load-script', script }, '*')
     try {
       await Promise.race([
         initialized,
-        new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('星海脚本已加载，但未在 15 秒内完成初始化')), 15000)),
+        new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error(`星海初始化超时（15秒）。最近日志：${this.diagnosticLogs.slice(-5).join('；') || '没有收到隔离框架日志'}`)), 15000)),
       ])
     } catch (error) {
       this.connected = false
@@ -138,7 +143,11 @@ export class XingHaiBridge {
     }
 
     if (message.type === 'log') {
-      console.info('[XingHai]', message.level ?? 'info', message.message ?? '')
+      const line = `[${message.level ?? 'info'}] ${message.message ?? '无详细信息'}`
+      this.diagnosticLogs.push(line)
+      if (this.diagnosticLogs.length > 12) this.diagnosticLogs.shift()
+      console.info('[XingHai]', line)
+      this.logHandler?.(line)
     }
   }
 }
@@ -147,6 +156,10 @@ export const xinghaiFrameDocument = `<!doctype html>
 <html><head><meta charset="utf-8"></head><body>
 <script>
 (() => {
+  const report = (level, message) => parent.postMessage({channel:'xinghai',type:'log',level,message:String(message)}, '*')
+  window.addEventListener('error', event => report('error', `隔离框架脚本异常：${event.message || '未知错误'}（${event.filename || 'inline'}:${event.lineno || 0}:${event.colno || 0}）`))
+  window.addEventListener('unhandledrejection', event => report('error', `隔离框架未处理的 Promise 异常：${event.reason?.stack || event.reason || '未知原因'}`))
+  report('info', '隔离框架就绪，等待星海脚本注入')
   const listeners = new Map()
   const pending = new Map()
   let requestId = 1
@@ -206,8 +219,9 @@ export const xinghaiFrameDocument = `<!doctype html>
         const script = document.createElement('script')
         script.textContent = msg.script
         document.body.appendChild(script)
+        report('info', '星海脚本标签已注入，等待 inited 初始化事件')
       } catch (error) {
-        parent.postMessage({channel:'xinghai',type:'log',level:'error',message:String(error)}, '*')
+        report('error', `注入星海脚本失败：${error?.stack || error}`)
       }
     }
     if (msg.type === 'http-result') {
