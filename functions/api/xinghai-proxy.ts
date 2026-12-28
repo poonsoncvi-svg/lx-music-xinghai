@@ -29,8 +29,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
       method,
       headers,
       body: method === 'POST' && options.body ? String(options.body) : undefined,
-      redirect: 'follow',
+      redirect: 'manual',
     })
+    if (upstream.status >= 300 && upstream.status < 400) {
+      return Response.json({ error: '星海 API 返回重定向，已按安全策略拒绝' }, { status: 502 })
+    }
     const text = await upstream.text()
     let body: unknown = text
     try { body = JSON.parse(text) } catch { /* keep text response */ }
