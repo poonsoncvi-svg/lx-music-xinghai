@@ -22,6 +22,8 @@ const pluginStatus = ref('未连接')
 const pluginSources = ref<string[]>([])
 const pluginLogs = ref<string[]>([])
 const connecting = ref(false)
+const gdTesting = ref(false)
+const gdTestResult = ref('尚未测试 GD 接口')
 const searching = ref(false)
 const currentPage = ref(1)
 const totalTracks = ref(0)
@@ -83,6 +85,34 @@ async function connectXingHai() {
     notice.value = error instanceof Error ? error.message : '潘公子连接失败'
   } finally {
     connecting.value = false
+  }
+}
+
+async function testGDConnection() {
+  if (gdTesting.value) return
+  gdTesting.value = true
+  gdTestResult.value = '正在请求 GD（网易云歌曲 ID 116495）…'
+  const started = performance.now()
+  try {
+    const target = new URL('https://music-api.gdstudio.xyz/api.php')
+    target.search = new URLSearchParams({ types: 'url', source: 'netease', id: '116495', br: '320' }).toString()
+    const response = await fetch('/api/xinghai-proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: target.toString(), options: { method: 'GET', headers: { accept: 'application/json' } } }),
+      cache: 'no-store',
+    })
+    const elapsed = Math.round(performance.now() - started)
+    const result = await response.json() as { body?: unknown; error?: string; statusCode?: number; headers?: Record<string, string> }
+    const upstreamStatus = result.statusCode ?? response.status
+    const bodyText = typeof result.body === 'string' ? result.body : JSON.stringify(result.body ?? result.error ?? '')
+    const ray = result.headers?.['cf-ray'] ? '；CF-Ray=' + result.headers['cf-ray'] : ''
+    const audio = result.body && typeof result.body === 'object' ? (result.body as Record<string, unknown>).url : undefined
+    gdTestResult.value = '代理 HTTP ' + response.status + '；GD HTTP ' + upstreamStatus + '；耗时 ' + elapsed + 'ms' + ray + '；音频地址=' + (typeof audio === 'string' && audio ? '已返回' : '未返回') + '；响应=' + bodyText.slice(0, 220)
+  } catch (error) {
+    gdTestResult.value = '测试请求失败：' + (error instanceof Error ? error.message : String(error))
+  } finally {
+    gdTesting.value = false
   }
 }
 
@@ -241,6 +271,8 @@ onBeforeUnmount(() => bridge?.dispose())
       <button class="connect-button" :disabled="connecting" @click="connectXingHai">
         <PlugZap :size="16" />{{ connecting ? '连接中…' : '连接潘公子音源' }}
       </button>
+      <button class="connect-button" :disabled="gdTesting" @click="testGDConnection">{{ gdTesting ? "测试中…" : "独立测试 GD 接口" }}</button>
+      <p class="gd-test-result" aria-live="polite">{{ gdTestResult }}</p>
     </section>
 
     <section v-if="visibleTracks.length" class="track-list">
