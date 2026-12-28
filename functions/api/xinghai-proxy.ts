@@ -47,8 +47,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
     const text = await upstream.text()
     let responseBody: unknown = text
     try { responseBody = JSON.parse(text) } catch { /* keep text response */ }
-    return Response.json({ body: responseBody }, {
-      status: upstream.ok ? 200 : upstream.status,
+    return Response.json({
+      body: responseBody,
+      statusCode: upstream.status,
+      headers: { 'content-type': upstream.headers.get('content-type') ?? '' },
+    }, {
+      // Keep the bridge transport successful; pass the real upstream status
+      // inside the payload so the XingHai plugin can inspect resp.statusCode.
+      status: 200,
       headers: { 'Cache-Control': 'no-store' },
     })
   } catch (error) {
