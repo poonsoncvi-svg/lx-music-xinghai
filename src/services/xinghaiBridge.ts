@@ -157,7 +157,7 @@ export const xinghaiFrameDocument = `<!doctype html>
 <script>
 (() => {
   const report = (level, message) => parent.postMessage({channel:'xinghai',type:'log',level,message:String(message)}, '*')
-  window.addEventListener('error', event => report('error', '隔离框架脚本异常：' + (event.message || '未知错误') + '（' + (event.filename || 'inline') + ':' + (event.lineno || 0) + ':' + (event.colno || 0) + '）'))
+  window.addEventListener('error', event => { const detail = event.error?.stack || (event.error?.name ? event.error.name + ': ' + event.error.message : '无可读取的异常堆栈'); report('error', '隔离框架脚本异常：' + (event.message || '未知错误') + '（' + (event.filename || 'inline') + ':' + (event.lineno || 0) + ':' + (event.colno || 0) + '）；详情：' + detail) })
   window.addEventListener('unhandledrejection', event => report('error', '隔离框架未处理的 Promise 异常：' + (event.reason?.stack || event.reason || '未知原因')))
   report('info', '隔离框架就绪，等待星海脚本注入')
   const listeners = new Map()
@@ -217,7 +217,8 @@ export const xinghaiFrameDocument = `<!doctype html>
     if (msg.type === 'load-script') {
       try {
         const script = document.createElement('script')
-        script.textContent = msg.script
+        script.onerror = event => report('error', '星海脚本元素加载错误：' + String(event?.message || event || '未知错误'))
+        script.textContent = msg.script + '\\n//# sourceURL=xinghai-source.js'
         document.body.appendChild(script)
         report('info', '星海脚本标签已注入，等待 inited 初始化事件')
       } catch (error) {
