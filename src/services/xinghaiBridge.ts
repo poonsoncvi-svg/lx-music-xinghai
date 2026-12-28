@@ -156,10 +156,43 @@ export const xinghaiFrameDocument = `<!doctype html>
   const send = (name, data) => {
     if (name === EVENT_NAMES.inited) parent.postMessage({channel:'xinghai',type:'inited',data}, '*')
   }
+  const toWireValue = (value, seen = new WeakSet(), depth = 0) => {
+    if (value == null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value
+    if (typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint') return undefined
+    if (depth > 8) return undefined
+    if (value instanceof URL) return value.href
+    if (typeof Headers !== 'undefined' && value instanceof Headers) return Object.fromEntries(value.entries())
+    if (typeof URLSearchParams !== 'undefined' && value instanceof URLSearchParams) return value.toString()
+    if (typeof FormData !== 'undefined' && value instanceof FormData) {
+      const entries = []
+      for (const [key, item] of value.entries()) entries.push([key, typeof item === 'string' ? item : item.name || '[binary]'])
+      return { __formData: entries }
+    }
+    if (typeof value === 'object') {
+      if (seen.has(value)) return undefined
+      seen.add(value)
+      if (Array.isArray(value)) return value.map(item => toWireValue(item, seen, depth + 1))
+      const output = {}
+      let entries = []
+      try { entries = Object.entries(value) } catch (_) { return undefined }
+      for (const [key, item] of entries) {
+        if (key === 'signal') continue
+        try { const safe = toWireValue(item, seen, depth + 1); if (safe !== undefined) output[key] = safe } catch (_) {}
+      }
+      return output
+    }
+    return undefined
+  }
   const request = (url, options, callback) => {
     const id = requestId++
     pending.set(id, callback)
-    parent.postMessage({channel:'xinghai',type:'http',id,url,options: options || {}}, '*')
+    try {
+      const safeOptions = toWireValue(options || {}) || {}
+      parent.postMessage({channel:'xinghai',type:'http',id,url:String(url),options:safeOptions}, '*')
+    } catch (error) {
+      pending.delete(id)
+      callback(error instanceof Error ? error : new Error('星海网络请求参数无法安全传递'))
+    }
   }
   globalThis.lx = { EVENT_NAMES, on, send, request, env: 'web' }
 
