@@ -5,6 +5,11 @@ import { XingHaiBridge, xinghaiFrameDocument, type XingHaiInit } from './service
 
 type Track = { id: string; title: string; artist: string; album: string; source?: string; musicInfo?: Record<string, unknown> }
 const keyword = ref('')
+const selectedSource = ref('wy')
+const sourceOptions = [
+  { value: 'wy', label: '网易云' }, { value: 'tx', label: 'QQ音乐' },
+  { value: 'kg', label: '酷狗' }, { value: 'kw', label: '酷我' }, { value: 'mg', label: '咪咕' },
+]
 const activeTab = ref<'discover' | 'library' | 'history'>('discover')
 const isPlaying = ref(false)
 const currentTrack = ref<Track | null>(null)
@@ -72,14 +77,14 @@ async function loadSearchPage(page: number) {
   searching.value = true
   notice.value = `正在加载“${query}”第 ${safePage} 页…`
   try {
-    const response = await fetch(`/api/search?q=${encodeURIComponent(query)}&page=${safePage}`)
+    const response = await fetch(`/api/search?q=${encodeURIComponent(query)}&page=${safePage}&source=${encodeURIComponent(selectedSource.value)}`)
     const result = await response.json() as { tracks?: Track[]; total?: number; page?: number; error?: string }
     if (!response.ok) throw new Error(result.error || `搜索请求失败（HTTP ${response.status}）`)
     tracks.value = result.tracks ?? []
     totalTracks.value = Number(result.total ?? tracks.value.length)
     currentPage.value = Number(result.page ?? safePage)
     notice.value = tracks.value.length
-      ? `找到约 ${totalTracks.value} 首歌曲 · 第 ${currentPage.value}/${totalPages.value} 页。播放地址由星海解析。`
+      ? `找到约 ${totalTracks.value} 首歌曲 · ${sourceOptions.find(item => item.value === selectedSource.value)?.label} · 第 ${currentPage.value}/${totalPages.value} 页。播放地址由星海解析。`
       : '这一页没有找到歌曲，请尝试其他关键词。'
   } catch (error) {
     notice.value = error instanceof Error ? error.message : '歌曲搜索失败，请稍后重试。'
@@ -173,6 +178,12 @@ onBeforeUnmount(() => bridge?.dispose())
       <p class="eyebrow">YOUR MUSIC SPACE</p>
       <h1>让音乐，<br /><em>自由流动。</em></h1>
       <p class="hero-sub">简洁、沉浸，只使用星海音源。</p>
+      <div class="source-select-wrap">
+        <label for="music-source">搜索音源</label>
+        <select id="music-source" v-model="selectedSource" :disabled="searching">
+          <option v-for="source in sourceOptions" :key="source.value" :value="source.value">{{ source.label }}</option>
+        </select>
+      </div>
       <div class="search-box">
         <Search :size="19" />
         <input v-model="keyword" placeholder="搜索歌曲、歌手或专辑" @keydown.enter="search" />
