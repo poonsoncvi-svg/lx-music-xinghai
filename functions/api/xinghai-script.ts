@@ -34,7 +34,7 @@ export const onRequestGet: PagesFunction = async () => {
         '                lastError = `GD接口失败: ${e.message}`;',
         '            }',
         '        }',
-      ].join('\\n')
+      ].join('\n')
       if (!script.includes(gdFallback)) {
         failures.push(`${new URL(sourceUrl).hostname}: 无法安全定位网易云 GD 回退代码`)
         continue
