@@ -19,11 +19,19 @@ export const onRequestGet: PagesFunction = async () => {
         failures.push(`${new URL(sourceUrl).hostname}: HTTP ${response.status}`)
         continue
       }
-      const script = await response.text()
+      let script = await response.text()
       if (!script.trim() || !script.includes("const SCRIPT_VERSION = 'v3.2.23'")) {
         failures.push(`${new URL(sourceUrl).hostname}: 不是预期的 XingHai v3.2.23 脚本`)
         continue
       }
+      // Enforce the user's no-GD requirement: Netease must report the XingHai
+      // backend error instead of silently falling back to GD.
+      const gdFallback = `        if (!result.url && GD_SUPPORTED_QUALITIES.has(actualQuality)) {\n            try {\n                result = await getWyGDUrl(id, actualQuality);\n            } catch (e) {\n                lastError = `GD接口失败: ${e.message}`;\n            }\n        }`
+      if (!script.includes(gdFallback)) {
+        failures.push(`${new URL(sourceUrl).hostname}: 无法安全定位网易云 GD 回退代码`)
+        continue
+      }
+      script = script.replace(gdFallback, `        // GD fallback intentionally disabled; use XingHai backend only.`)
       return new Response(script, {
         headers: {
           'Content-Type': 'application/javascript; charset=utf-8',
