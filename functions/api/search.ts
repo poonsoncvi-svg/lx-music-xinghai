@@ -63,20 +63,55 @@ async function searchNetease(keyword: string, page: number): Promise<{ tracks: T
 }
 
 async function searchQQ(keyword: string, page: number): Promise<{ tracks: Track[]; total: number }> {
-  const url = new URL("https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp");
-  url.search = new URLSearchParams({ w: keyword, format: "json", p: String(page), n: "20", aggr: "1", lossless: "1", cr: "1", new_json: "1" }).toString();
-  const payload = await fetchJson(url.toString(), { headers: { Referer: "https://y.qq.com/", "User-Agent": "Mozilla/5.0" } });
-  const root = payload?.data ?? payload;
-  const list = root?.song?.list ?? [];
+  // QQ's legacy c.y.qq.com search endpoint increasingly returns HTTP 500.
+  // Use the current musicu.fcg search service first, retaining the legacy
+  // endpoint as a compatibility fallback.
+  let list: SongLike[] = [];
+  let total = 0;
+  let modernError = "";
+  try {
+    const payload = await fetchJson("https://u.y.qq.com/cgi-bin/musicu.fcg", {
+      method: "POST",
+      headers: {
+        Accept: "application/json, text/plain, */*",
+        "Content-Type": "application/json",
+        Referer: "https://y.qq.com/",
+        Origin: "https://y.qq.com",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+        Cookie: "uin=",
+      },
+      body: JSON.stringify({
+        req_1: {
+          method: "DoSearchForQQMusicDesktop",
+          module: "music.search.SearchCgiService",
+          param: { num_per_page: 20, page_num: page, query: keyword, search_type: 0 },
+        },
+      }),
+    });
+    const root = payload?.req_1?.data?.body?.song;
+    list = Array.isArray(root?.list) ? root.list : [];
+    total = Number(root?.totalnum ?? list.length);
+    if (!list.length) throw new Error("新版 QQ 搜索未返回歌曲列表");
+  } catch (error) {
+    modernError = error instanceof Error ? error.message : "新版 QQ 搜索失败";
+    const url = new URL("https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp");
+    url.search = new URLSearchParams({ w: keyword, format: "json", p: String(page), n: "20", aggr: "1", lossless: "1", cr: "1", new_json: "1" }).toString();
+    const payload = await fetchJson(url.toString(), { headers: { Referer: "https://y.qq.com/", "User-Agent": "Mozilla/5.0" } });
+    const root = payload?.data ?? payload;
+    list = root?.song?.list ?? [];
+    total = Number(root?.song?.totalnum ?? list.length);
+    if (!list.length) throw new Error(`新版 QQ 搜索失败（${modernError}）；旧版接口也未返回歌曲`);
+  }
   const tracks = list.map((song: SongLike) => {
     const artist = (song.singer ?? []).map((a: SongLike) => a.name).filter(Boolean).join(" / ");
-    const id = song.songmid ?? song.songid;
-    return makeTrack(id, song.songname, artist, song.albumname, "tx", {
-      id: String(id ?? ""), songmid: String(song.songmid ?? id ?? ""),
-      interval: String(song.interval ?? ""), albumName: String(song.albumname ?? ""),
+    const album = song.album?.name ?? song.albumname ?? "";
+    const id = song.mid ?? song.songmid ?? song.songid;
+    return makeTrack(id, song.name ?? song.songname, artist, album, "tx", {
+      id: String(id ?? ""), songmid: String(id ?? ""),
+      interval: String(song.interval ?? ""), albumName: String(album),
     });
   }).filter(Boolean) as Track[];
-  return { tracks, total: Number(root?.song?.totalnum ?? tracks.length) };
+  return { tracks, total: total || tracks.length };
 }
 
 async function searchKugou(keyword: string, page: number): Promise<{ tracks: Track[]; total: number }> {
