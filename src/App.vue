@@ -211,7 +211,7 @@ function findPlayableUrl(value: unknown, depth = 0): string {
 async function play(track: Track) {
   // Use NetEase's own embeddable player for NetEase tracks. This keeps playback
   // on the licensed provider instead of relying on unstable third-party URL parsers.
-  if (track.source === 'wy' && /^\\d+$/.test(track.id)) {
+  if (track.source === 'wy' && /^\d+$/.test(track.id)) {
     currentTrack.value = track
     isPlaying.value = false
     audioUrl.value = ''
