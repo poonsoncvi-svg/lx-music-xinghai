@@ -338,6 +338,7 @@ onBeforeUnmount(() => bridge?.dispose())
     <section v-if="neteaseEmbedUrl" class="official-player" aria-label="网易云官方在线播放器">
       <p>网易云官方播放器 · 由网易云提供音频</p>
       <iframe :src="neteaseEmbedUrl" title="网易云音乐在线播放" width="100%" height="86" frameborder="0" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <p><a :href="neteaseEmbedUrl" target="_blank" rel="noopener noreferrer">如果播放器没反应，点此在 Safari 新页面打开网易云播放器</a></p>
     </section>
 
     <footer class="player-bar">
