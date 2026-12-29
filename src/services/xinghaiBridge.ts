@@ -21,6 +21,9 @@ export class XingHaiBridge {
   private initResolve?: (data: XingHaiInit) => void
   private diagnosticLogs: string[] = []
   private logHandler?: (message: string) => void
+  private gdDisabled = false
+
+  setGdDisabled(disabled: boolean) { this.gdDisabled = disabled }
 
   constructor(frame: HTMLIFrameElement, onInit?: (data: XingHaiInit) => void, onLog?: (message: string) => void) {
     this.frame = frame
