@@ -126,9 +126,24 @@ export class XingHaiBridge {
           body: JSON.stringify({ url: message.url, options: message.options ?? {} }),
         })
         const result = await response.json() as { body?: unknown; error?: string; statusCode?: number; headers?: Record<string, string> }
-        // Log only safe response metadata for GD playback diagnostics; never log request URLs or tokens.
+        // Log safe server-token diagnostics without exposing token values or full request URLs.
         try {
           const target = new URL(message.url)
+          if (target.hostname === 'yy.kxwa.top' && target.pathname === '/lx/api/token.php') {
+            const body = result.body
+            const bodyKeys = body && typeof body === 'object' ? Object.keys(body as Record<string, unknown>).slice(0, 12) : []
+            const data = body && typeof body === 'object' ? (body as Record<string, unknown>).data : undefined
+            const tokenPresent = !!(data && typeof data === 'object' && typeof (data as Record<string, unknown>).token === 'string' && (data as Record<string, unknown>).token)
+            const detail = body && typeof body === 'object'
+              ? (body as Record<string, unknown>).msg ?? (body as Record<string, unknown>).message ?? (body as Record<string, unknown>).error ?? ''
+              : typeof body === 'string' ? body.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 100) : ''
+            const contentType = result.headers?.['content-type'] ?? ''
+            const line = `服务器令牌诊断：上游HTTP ${result.statusCode ?? response.status}；响应类型=${String(contentType).slice(0, 60) || '未提供'}；字段=${bodyKeys.join(',') || typeof body}；token=${tokenPresent ? '已返回' : '未返回'}；说明=${String(detail).slice(0, 120) || '无'}`
+            this.diagnosticLogs.push(line)
+            if (this.diagnosticLogs.length > 12) this.diagnosticLogs.shift()
+            console.info('[XingHai]', line)
+            this.logHandler?.(line)
+          }
           if (target.hostname === 'music-api.gdstudio.xyz' && target.pathname === '/api.php') {
             const body = result.body
             const fields = body && typeof body === 'object' ? Object.keys(body as Record<string, unknown>).slice(0, 12) : []
