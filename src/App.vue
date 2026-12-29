@@ -34,6 +34,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(totalTracks.value / page
 const frame = ref<HTMLIFrameElement | null>(null)
 const audioElement = ref<HTMLAudioElement | null>(null)
 const audioUrl = ref('')
+const neteaseEmbedUrl = ref('')
 let bridge: XingHaiBridge | null = null
 
 const filteredTracks = computed(() => {
@@ -208,6 +209,17 @@ function findPlayableUrl(value: unknown, depth = 0): string {
 }
 
 async function play(track: Track) {
+  // Use NetEase's own embeddable player for NetEase tracks. This keeps playback
+  // on the licensed provider instead of relying on unstable third-party URL parsers.
+  if (track.source === 'wy' && /^\\d+$/.test(track.id)) {
+    currentTrack.value = track
+    isPlaying.value = false
+    audioUrl.value = ''
+    neteaseEmbedUrl.value = 'https://music.163.com/outchain/player?type=2&id=' + encodeURIComponent(track.id) + '&auto=0&height=66'
+    notice.value = '已载入网易云官方播放器。请点击播放器内的播放键；受版权限制的歌曲可能无法外链播放。'
+    return
+  }
+  neteaseEmbedUrl.value = ''
   if (!bridge || !track.source || !track.musicInfo) { notice.value = '当前没有可供潘公子解析的歌曲信息。请先连接潘公子音源。'; return }
   currentTrack.value = track
   isPlaying.value = false
@@ -321,6 +333,11 @@ onBeforeUnmount(() => bridge?.dispose())
         <span class="track-meta"><b>{{ track.title }}</b><small>{{ track.artist }} · {{ track.album }}</small></span>
         <Play :size="17" />
       </button>
+    </section>
+
+    <section v-if="neteaseEmbedUrl" class="official-player" aria-label="网易云官方在线播放器">
+      <p>网易云官方播放器 · 由网易云提供音频</p>
+      <iframe :src="neteaseEmbedUrl" title="网易云音乐在线播放" width="100%" height="86" frameborder="0" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
     </section>
 
     <footer class="player-bar">
