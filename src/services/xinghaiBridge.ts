@@ -142,12 +142,37 @@ export class XingHaiBridge {
         }
       }
       try {
+        const requestStartedAt = performance.now()
         const response = await fetch('/api/xinghai-proxy', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: message.url, options: message.options ?? {} }),
+          signal: AbortSignal.timeout(18000),
         })
-        const result = await response.json() as { body?: unknown; error?: string; statusCode?: number; headers?: Record<string, string> }
+        const result = await response.json() as {
+          body?: unknown; error?: string; statusCode?: number;
+          elapsedMs?: number; targetHost?: string; targetPath?: string;
+          headers?: Record<string, string>
+        }
+        const requestElapsed = Math.round(performance.now() - requestStartedAt)
+        // Log the plugin backend request without exposing query strings or token values.
+        try {
+          const target = new URL(message.url)
+          if (target.pathname.startsWith('/lx/api/') && target.pathname !== '/lx/api/token.php') {
+            const body = result.body
+            const fields = body && typeof body === 'object' ? Object.keys(body as Record<string, unknown>).slice(0, 8) : []
+            const detail = body && typeof body === 'object'
+              ? (body as Record<string, unknown>).msg ?? (body as Record<string, unknown>).message ?? (body as Record<string, unknown>).error ?? ''
+              : ''
+            const line = `潘公子后端请求：${String(message.options?.method ?? 'GET').toUpperCase()} ${target.hostname}${target.pathname}；HTTP ${result.statusCode ?? response.status}；耗时=${result.elapsedMs ?? requestElapsed}ms；字段=${fields.join(',') || typeof body}；说明=${String(result.error ?? detail ?? '无').slice(0, 120)}`
+            this.diagnosticLogs.push(line)
+            if (this.diagnosticLogs.length > 12) this.diagnosticLogs.shift()
+            console.info('[XingHai]', line)
+            this.logHandler?.(line)
+          }
+        } catch {
+          // Diagnostics must never interrupt plugin requests.
+        }
         // Log safe server-token diagnostics without exposing token values or full request URLs.
         try {
           const target = new URL(message.url)
