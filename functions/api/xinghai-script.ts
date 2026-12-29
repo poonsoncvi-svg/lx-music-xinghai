@@ -1,8 +1,6 @@
 const SOURCE_URLS = [
-  // Prefer the publicly maintained fallback; its JavaScript syntax was verified.
-  // The primary host's current response triggers an opaque Safari Script error.
-  'https://raw.githubusercontent.com/cdyUuu/lx-music-xinghai-source/main/xinghai-music-source.js',
-  'https://lx.liurr.dynv6.net:9528/lx-dfb2e9/s/xinghai.js',
+  // v3.2.23 tries the official XingHai backend before falling back to GD for Netease.
+  'https://raw.githubusercontent.com/pdone/lx-music-source/main/xinghai/3.2.23.js',
 ]
 
 export const onRequestGet: PagesFunction = async () => {
@@ -22,8 +20,8 @@ export const onRequestGet: PagesFunction = async () => {
         continue
       }
       const script = await response.text()
-      if (!script.trim() || !script.includes('XingHaiMusicSource')) {
-        failures.push(`${new URL(sourceUrl).hostname}: 返回内容不是有效的潘公子脚本`)
+      if (!script.trim() || !script.includes("const SCRIPT_VERSION = 'v3.2.23'")) {
+        failures.push(`${new URL(sourceUrl).hostname}: 不是预期的 XingHai v3.2.23 脚本`)
         continue
       }
       return new Response(script, {
@@ -32,6 +30,7 @@ export const onRequestGet: PagesFunction = async () => {
           'Cache-Control': 'public, max-age=300',
           'X-Content-Type-Options': 'nosniff',
           'X-XingHai-Script-Source': new URL(sourceUrl).hostname,
+          'X-XingHai-Script-Version': 'v3.2.23',
         },
       })
     } catch (error) {
