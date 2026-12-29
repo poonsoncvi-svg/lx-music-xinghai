@@ -6,13 +6,17 @@ const ALLOWED_TARGETS = [
   { origin: 'https://music-api.gdstudio.xyz', path: '/api.php' },
 ] as const
 
+type ProxyOptions = RequestInit & { timeout?: number }
+
 export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
+  const startedAt = Date.now()
+  let target: URL | undefined
   try {
-    const input = await request.json() as { url?: string; options?: RequestInit }
+    const input = await request.json() as { url?: string; options?: ProxyOptions }
     if (!input.url) return Response.json({ error: '缺少请求地址' }, { status: 400 })
-    const target = new URL(input.url)
+    target = new URL(input.url)
     const allowed = ALLOWED_TARGETS.some(({ origin, path }) =>
-      target.origin === origin && (path.endsWith('/') ? target.pathname.startsWith(path) : target.pathname === path)
+      target!.origin === origin && (path.endsWith('/') ? target!.pathname.startsWith(path) : target!.pathname === path)
     )
     if (!allowed) {
       return Response.json({ error: '请求目标不在潘公子 API 白名单内' }, { status: 403 })
@@ -24,6 +28,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
       return Response.json({ error: '不允许的请求方法' }, { status: 405 })
     }
 
+    // Honor the timeout requested by the plugin (typically 3–8 seconds).
+    // Cap it to prevent a stalled upstream from occupying the Pages function indefinitely.
+    const requestedTimeout = Number(options.timeout)
+    const timeoutMs = Number.isFinite(requestedTimeout) && requestedTimeout > 0
+      ? Math.max(1000, Math.min(15000, requestedTimeout))
+      : 10000
     const incomingHeaders = new Headers(options.headers)
     const headers = new Headers()
     for (const name of ['accept', 'content-type', 'x-client', 'x-token', 'user-agent']) {
@@ -47,9 +57,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
       headers,
       body: requestBody,
       redirect: 'manual',
+      signal: AbortSignal.timeout(timeoutMs),
     })
     if (upstream.status >= 300 && upstream.status < 400) {
-      return Response.json({ error: '潘公子 API 返回重定向，已按安全策略拒绝' }, { status: 502 })
+      return Response.json({
+        error: '潘公子 API 返回重定向，已按安全策略拒绝',
+        elapsedMs: Date.now() - startedAt,
+        targetHost: target.hostname,
+        targetPath: target.pathname,
+      }, { status: 502 })
     }
     const text = await upstream.text()
     let responseBody: unknown = text
@@ -57,6 +73,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
     return Response.json({
       body: responseBody,
       statusCode: upstream.status,
+      elapsedMs: Date.now() - startedAt,
+      targetHost: target.hostname,
+      targetPath: target.pathname,
       headers: {
         'content-type': upstream.headers.get('content-type') ?? '',
         'retry-after': upstream.headers.get('retry-after') ?? '',
@@ -76,6 +95,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
       headers: { 'Cache-Control': 'no-store' },
     })
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : '潘公子代理请求失败' }, { status: 502 })
+    const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    return Response.json({
+      error: timedOut ? '上游请求超时（已按插件 timeout 中止）' : error instanceof Error ? error.message : '潘公子代理请求失败',
+      statusCode: timedOut ? 504 : 502,
+      elapsedMs: Date.now() - startedAt,
+      targetHost: target?.hostname ?? '',
+      targetPath: target?.pathname ?? '',
+    }, {
+      status: timedOut ? 504 : 502,
+      headers: { 'Cache-Control': 'no-store' },
+    })
   }
 }
