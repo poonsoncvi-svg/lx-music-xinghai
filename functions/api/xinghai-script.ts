@@ -26,7 +26,15 @@ export const onRequestGet: PagesFunction = async () => {
       }
       // Enforce the user's no-GD requirement: Netease must report the XingHai
       // backend error instead of silently falling back to GD.
-      const gdFallback = `        if (!result.url && GD_SUPPORTED_QUALITIES.has(actualQuality)) {\n            try {\n                result = await getWyGDUrl(id, actualQuality);\n            } catch (e) {\n                lastError = `GD接口失败: ${e.message}`;\n            }\n        }`
+      const gdFallback = [
+        '        if (!result.url && GD_SUPPORTED_QUALITIES.has(actualQuality)) {',
+        '            try {',
+        '                result = await getWyGDUrl(id, actualQuality);',
+        '            } catch (e) {',
+        '                lastError = `GD接口失败: ${e.message}`;',
+        '            }',
+        '        }',
+      ].join('\\n')
       if (!script.includes(gdFallback)) {
         failures.push(`${new URL(sourceUrl).hostname}: 无法安全定位网易云 GD 回退代码`)
         continue
