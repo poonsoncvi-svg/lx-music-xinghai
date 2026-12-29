@@ -23,6 +23,8 @@ const pluginSources = ref<string[]>([])
 const pluginLogs = ref<string[]>([])
 const connecting = ref(false)
 const gdTesting = ref(false)
+const sourceTesting = ref(false)
+const sourceTestResults = ref<string[]>([])
 const gdTestResult = ref('尚未测试 GD 接口')
 const searching = ref(false)
 const currentPage = ref(1)
@@ -113,6 +115,42 @@ async function testGDConnection() {
     gdTestResult.value = '测试请求失败：' + (error instanceof Error ? error.message : String(error))
   } finally {
     gdTesting.value = false
+  }
+}
+
+async function testAllSourcesWithoutGD() {
+  if (sourceTesting.value) return
+  if (!bridge || pluginStatus.value !== '插件已初始化') {
+    notice.value = '请先连接潘公子音源，再运行五平台独立测试。'
+    return
+  }
+  sourceTesting.value = true
+  sourceTestResults.value = []
+  notice.value = '正在逐个平台测试周杰伦歌曲；本轮已强制禁用 GD，网易云也不会回退到 GD。'
+  bridge.setGdDisabled(true)
+  try {
+    for (const source of sourceOptions) {
+      try {
+        const searchResponse = await fetch('/api/search?q=' + encodeURIComponent('周杰伦') + '&page=1&source=' + encodeURIComponent(source.value), { cache: 'no-store' })
+        const searchData = await searchResponse.json() as { tracks?: Track[]; error?: string }
+        if (!searchResponse.ok) throw new Error(searchData.error || '搜索失败 HTTP ' + searchResponse.status)
+        const track = (searchData.tracks ?? []).find(item => item.artist.trim() === '周杰伦') ?? searchData.tracks?.[0]
+        if (!track?.musicInfo) throw new Error('搜索无可测试歌曲')
+        const parsed = await bridge!.request('musicUrl', source.value, { type: '320k', musicInfo: track.musicInfo })
+        const url = findPlayableUrl(parsed)
+        if (!url) throw new Error('插件未返回有效 URL')
+        const host = new URL(url).hostname
+        sourceTestResults.value.push(source.label + '：成功（GD 已禁用）· ' + track.title + ' · ' + host)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        sourceTestResults.value.push(source.label + '：失败 · ' + message.slice(0, 150))
+      }
+    }
+    const passed = sourceTestResults.value.filter(line => line.includes('：成功')).length
+    notice.value = '独立测试完成：' + passed + '/5 个音源在禁用 GD 的情况下返回了音频地址。'
+  } finally {
+    bridge?.setGdDisabled(false)
+    sourceTesting.value = false
   }
 }
 
@@ -272,6 +310,8 @@ onBeforeUnmount(() => bridge?.dispose())
         <PlugZap :size="16" />{{ connecting ? '连接中…' : '连接潘公子音源' }}
       </button>
       <button class="connect-button" :disabled="gdTesting" @click="testGDConnection">{{ gdTesting ? "测试中…" : "独立测试 GD 接口" }}</button>
+      <button class="connect-button" :disabled="sourceTesting || connecting" @click="testAllSourcesWithoutGD">{{ sourceTesting ? "五平台测试中…" : "一键测试五平台（禁用 GD）" }}</button>
+      <ul v-if="sourceTestResults.length" class="plugin-diagnostics"><li v-for="line in sourceTestResults" :key="line">{{ line }}</li></ul>
       <p class="gd-test-result" aria-live="polite">{{ gdTestResult }}</p>
     </section>
 
