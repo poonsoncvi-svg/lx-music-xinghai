@@ -31,9 +31,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
     // Honor the timeout requested by the plugin (typically 3–8 seconds).
     // Cap it to prevent a stalled upstream from occupying the Pages function indefinitely.
     const requestedTimeout = Number(options.timeout)
-    const timeoutMs = Number.isFinite(requestedTimeout) && requestedTimeout > 0
-      ? Math.max(1000, Math.min(15000, requestedTimeout))
-      : 10000
+    // The plugin hard-codes a 6s token timeout, which is too short for this
+    // upstream at peak latency. Give token issuance up to 15s; keep all other
+    // requests bounded by the plugin's requested timeout.
+    const isTokenRequest = target.pathname === '/lx/api/token.php'
+    const timeoutMs = isTokenRequest
+      ? 15000
+      : Number.isFinite(requestedTimeout) && requestedTimeout > 0
+        ? Math.max(1000, Math.min(15000, requestedTimeout))
+        : 10000
     const incomingHeaders = new Headers(options.headers)
     const headers = new Headers()
     for (const name of ['accept', 'content-type', 'x-client', 'x-token', 'user-agent']) {
