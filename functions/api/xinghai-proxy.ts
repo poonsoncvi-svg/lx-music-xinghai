@@ -1,5 +1,6 @@
 interface Env {}
 const ALLOWED_TARGETS = [
+  { origin: 'https://yy.kxwa.top', path: '/lx/api/' },
   { origin: 'https://yy.zddyr.top', path: '/lx/api/' },
   { origin: 'https://zrcdy.dpdns.org', path: '/lx/api/' },
   { origin: 'https://music-api.gdstudio.xyz', path: '/api.php' },
@@ -62,8 +63,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
         'x-ratelimit-limit': upstream.headers.get('x-ratelimit-limit') ?? '',
         'x-ratelimit-remaining': upstream.headers.get('x-ratelimit-remaining') ?? '',
         'x-ratelimit-reset': upstream.headers.get('x-ratelimit-reset') ?? '',
-        // Preserve safe edge metadata so a 521 can be attributed to the
-        // upstream CDN/origin rather than the Pages bridge itself.
         'server': upstream.headers.get('server') ?? '',
         'cf-ray': upstream.headers.get('cf-ray') ?? '',
         'cf-cache-status': upstream.headers.get('cf-cache-status') ?? '',
@@ -73,8 +72,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
         'date': upstream.headers.get('date') ?? '',
       },
     }, {
-      // Keep the bridge transport successful; pass the real upstream status
-      // inside the payload so the XingHai plugin can inspect resp.statusCode.
       status: 200,
       headers: { 'Cache-Control': 'no-store' },
     })
