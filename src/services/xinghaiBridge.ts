@@ -122,6 +122,25 @@ export class XingHaiBridge {
     }
 
     if (message.type === 'http') {
+      // A real GD bypass for isolated source diagnostics. Previously setGdDisabled()
+      // only changed a flag that was never checked, so plugin requests still reached GD.
+      if (this.gdDisabled) {
+        try {
+          const target = new URL(message.url)
+          if (target.hostname === 'music-api.gdstudio.xyz' && target.pathname === '/api.php') {
+            const line = '独立测试：已拦截 GD 请求（未发送到上游）'
+            this.diagnosticLogs.push(line)
+            this.logHandler?.(line)
+            this.frame.contentWindow?.postMessage({
+              channel: 'xinghai-host', type: 'http-result', id: message.id,
+              error: 'GD 已在五平台独立测试中禁用',
+            }, '*')
+            return
+          }
+        } catch {
+          // Continue through normal proxy handling if the request URL is malformed.
+        }
+      }
       try {
         const response = await fetch('/api/xinghai-proxy', {
           method: 'POST',
